@@ -1,18 +1,22 @@
-<!-- Temporary step-0 placeholder panel. Removed in step 1/2. -->
-<div class="th-glass root">
-  <div class="panel">
-    <h1>Desktop Glass Calendar</h1>
-    <p>Step 0 placeholder window</p>
+<script lang="ts">
+  import ThemeRoot from './lib/ui/ThemeRoot.svelte';
+</script>
+
+<!-- Temporary step-0/1 placeholder panel. Replaced by the real widget in step 2. -->
+<ThemeRoot theme="glass">
+  <div class="root">
+    <div class="panel">
+      <h1>Desktop Glass Calendar</h1>
+      <p>Step 0 placeholder window</p>
+    </div>
   </div>
-</div>
+</ThemeRoot>
 
 <style>
   .root {
     display: grid;
     place-items: center;
     height: 100%;
-    font-family: var(--font);
-    color: var(--fg);
     background: linear-gradient(135deg, #3a4fa8, #7a4dff);
   }
   .panel {

@@ -10,8 +10,12 @@
       "Bash(git branch *)",
       "Bash(git checkout -b *)",
       "Bash(git switch -c *)",
+      "Bash(git add *)",
+      "Bash(git rm *)",
       "Bash(git * commit *)",
       "Bash(git * push *)",
+      "Bash(git * add *)",
+      "Bash(git * rm *)",
       "Bash(gh repo *)",
       "Bash(gh pr *)"
     ]

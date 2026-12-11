@@ -1,0 +1,159 @@
+/* Base styles shared by every component (BUILD_V1.md 4.2). Colours come from tokens only. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font-family: var(--font, system-ui, sans-serif);
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  transition: transform 0.15s;
+}
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(var(--ink), 0.7);
+}
+
+/* No browser outline; keyboard focus gets a themed ring on buttons, checkboxes and the like.
+   Text fields and the triggers that look like them do not use the ring: their focus state is a
+   single brighter border and background of their own (see Input, Textarea, Dropdown, DatePicker). */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid rgba(var(--ink), 0.75);
+  outline-offset: 2px;
+}
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not(
+    [type='file']
+  ):focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* No number spinners, no textarea grip. */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+textarea {
+  resize: none;
+}
+
+/* Thin scrollbars inset 16 px from both ends, no arrow buttons. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-track {
+  margin: 16px 0;
+}
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:vertical:decrement,
+::-webkit-scrollbar-button:vertical:increment {
+  display: none;
+  height: 0;
+  width: 0;
+  background: none;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(var(--ink), 0.24);
+  background-clip: padding-box;
+  border: 3px solid transparent;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--ink), 0.38);
+  background-clip: padding-box;
+}
+
+/* Motion (BUILD_V1.md 4.13). Only transform and opacity are animated. */
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes viewIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(30px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

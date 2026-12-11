@@ -104,10 +104,10 @@ Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for t
 `stroke="currentColor"`. The theme class sits on the app root.
 
 ```css
-.th-glass{--ink:255,255,255;--fg:#fff;--glass:rgba(30,34,66,.46);--panel:rgba(32,36,72,.86);--menu:rgba(40,44,86,.97);--scrim:rgba(8,10,30,.5);--scrim2:rgba(8,10,30,.3);--thumb:#fff;--thumb-fg:#15183a;--hl:rgba(255,255,255,.25);--scheme:dark;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
-.th-white{--ink:22,24,40;--fg:#16182b;--glass:rgba(255,255,255,.74);--panel:rgba(255,255,255,.92);--menu:rgba(255,255,255,.98);--scrim:rgba(20,22,40,.28);--scrim2:rgba(20,22,40,.14);--thumb:#fff;--thumb-fg:#16182b;--hl:rgba(255,255,255,.95);--scheme:light;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
-.th-black{--ink:255,255,255;--fg:#f5f5f7;--glass:rgba(14,14,17,.76);--panel:rgba(26,26,30,.94);--menu:rgba(34,34,38,.98);--scrim:rgba(0,0,0,.5);--scrim2:rgba(0,0,0,.3);--thumb:#f5f5f7;--thumb-fg:#111114;--hl:rgba(255,255,255,.1);--scheme:dark;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
-.th-washi{--ink:43,35,28;--fg:#2b231c;--glass:radial-gradient(120% 90% at 8% 0%,rgba(255,252,244,.6),transparent 55%),rgba(242,234,219,.9);--panel:rgba(248,242,231,.97);--menu:rgba(252,248,240,.99);--scrim:rgba(43,35,28,.26);--scrim2:rgba(43,35,28,.14);--thumb:#b23a2b;--thumb-fg:#fff;--hl:rgba(255,255,255,.75);--scheme:light;--font:'Noto Serif JP','Noto Serif KR',serif}
+.th-glass{--ink:255,255,255;--fg:#fff;--glass:rgba(30,34,66,.46);--panel:rgba(32,36,72,.86);--menu:rgba(40,44,86,.97);--scrim:rgba(8,10,30,.5);--scrim2:rgba(8,10,30,.3);--bar:rgba(18,20,44,.55);--thumb:#fff;--thumb-fg:#15183a;--hl:rgba(255,255,255,.25);--scheme:dark;--font:'Inter','Segoe UI Variable Text','Segoe UI','Malgun Gothic','Yu Gothic UI',system-ui,sans-serif}
+.th-white{--ink:22,24,40;--fg:#16182b;--glass:rgba(255,255,255,.74);--panel:rgba(255,255,255,.92);--menu:rgba(255,255,255,.98);--scrim:rgba(20,22,40,.28);--scrim2:rgba(20,22,40,.14);--bar:rgba(246,247,251,.78);--thumb:#fff;--thumb-fg:#16182b;--hl:rgba(255,255,255,.95);--scheme:light;--font:'Inter','Segoe UI Variable Text','Segoe UI','Malgun Gothic','Yu Gothic UI',system-ui,sans-serif}
+.th-black{--ink:255,255,255;--fg:#f5f5f7;--glass:rgba(14,14,17,.76);--panel:rgba(26,26,30,.94);--menu:rgba(34,34,38,.98);--scrim:rgba(0,0,0,.5);--scrim2:rgba(0,0,0,.3);--bar:rgba(10,10,12,.72);--thumb:#f5f5f7;--thumb-fg:#111114;--hl:rgba(255,255,255,.1);--scheme:dark;--font:'Inter','Segoe UI Variable Text','Segoe UI','Malgun Gothic','Yu Gothic UI',system-ui,sans-serif}
+.th-washi{--ink:43,35,28;--fg:#2b231c;--glass:radial-gradient(120% 90% at 8% 0%,rgba(255,252,244,.6),transparent 55%),rgba(242,234,219,.9);--panel:rgba(248,242,231,.97);--menu:rgba(252,248,240,.99);--scrim:rgba(43,35,28,.26);--scrim2:rgba(43,35,28,.14);--bar:rgba(242,234,219,.82);--thumb:#b23a2b;--thumb-fg:#fff;--hl:rgba(255,255,255,.75);--scheme:light;--font:'Noto Serif JP','Yu Mincho','Batang',serif}
 ```
 
 - **Accent:** user setting, default `#0b6fe8` (options `#0b6fe8`, `#7a4dff`, `#e0457b`, `#17a673`).
@@ -117,8 +117,13 @@ Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for t
   buttons. Delete buttons are red `#d63a40` with white text, same pill shape as Save.
 - **Calendars:** Work `#6ec1ff`, Personal `#6fe3a0`, Family `#c79bff`, Errand `#ffb86b`.
   Event colour swatches: calendar colour + `#ff7a7a #ffb86b #ffe066 #6fe3a0 #5ce1e6 #6ec1ff #c79bff #ff8fc8`.
-- **Fonts:** Inter + Noto Sans KR (Japanese theme: Noto Serif JP + Noto Serif KR). Bundle woff2
-  **subsets** locally; never load fonts from the internet.
+- **Fonts:** only two **Latin-only** subsets are bundled in `public/fonts/` (never loaded from the
+  internet): Inter (variable, 400-700, with arrows U+2190-2193) for Glass/White/Black and Noto Serif JP
+  (variable, Latin + U+2190 and U+2192) for the Japanese theme; both SIL OFL 1.1, licence texts ship
+  next to the files. Korean and Japanese text uses fonts that already ship with Windows (Malgun Gothic,
+  Yu Gothic UI, Yu Mincho, Batang) through the `--font` fallback stacks, so no CJK font is bundled.
+  Any character the UI itself shows must be in the subset (add it, do not rely on a fallback).
+- **`--bar`:** a translucent bar background (from the mockup) for bars and strips that sit on the glass.
 - **Window glass:** the window uses native Acrylic with a tint matching the theme's `--glass`.
   Inside the page, popovers and cards may use `backdrop-filter: blur(40px) saturate(170%)`.
   Widget border `1px solid rgba(var(--ink),.28)`, shadow `0 30px 80px rgba(5,8,30,.45), inset 0 1px 0 var(--hl)`.

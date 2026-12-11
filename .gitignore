@@ -26,3 +26,6 @@ dist-ssr
 # Test output
 playwright-report/
 test-results/
+/overlay/
+/focus-shots/
+/mockup-shots/

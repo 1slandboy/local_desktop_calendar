@@ -1,0 +1,107 @@
+/*
+ * Design tokens (BUILD_V1.md 4.1). The theme class sits on the app root.
+ * Use rgba(var(--ink), A) for lines, tints and muted text and var(--fg) for text.
+ * Raw white is only allowed in this file (see scripts/check-tokens.mjs).
+ * Only the --font lines differ from the original prototype values: CJK text uses fonts that
+ * already ship with Windows instead of bundled Noto CJK families.
+ */
+.th-glass {
+  --ink: 255, 255, 255;
+  --fg: #fff;
+  --glass: rgba(30, 34, 66, 0.46);
+  --panel: rgba(32, 36, 72, 0.86);
+  --menu: rgba(40, 44, 86, 0.97);
+  --scrim: rgba(8, 10, 30, 0.5);
+  --scrim2: rgba(8, 10, 30, 0.3);
+  --bar: rgba(18, 20, 44, 0.55);
+  --thumb: #fff;
+  --thumb-fg: #15183a;
+  --hl: rgba(255, 255, 255, 0.25);
+  --scheme: dark;
+  --font:
+    'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', 'Yu Gothic UI', system-ui,
+    sans-serif;
+}
+.th-white {
+  --ink: 22, 24, 40;
+  --fg: #16182b;
+  --glass: rgba(255, 255, 255, 0.74);
+  --panel: rgba(255, 255, 255, 0.92);
+  --menu: rgba(255, 255, 255, 0.98);
+  --scrim: rgba(20, 22, 40, 0.28);
+  --scrim2: rgba(20, 22, 40, 0.14);
+  --bar: rgba(246, 247, 251, 0.78);
+  --thumb: #fff;
+  --thumb-fg: #16182b;
+  --hl: rgba(255, 255, 255, 0.95);
+  --scheme: light;
+  --font:
+    'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', 'Yu Gothic UI', system-ui,
+    sans-serif;
+}
+.th-black {
+  --ink: 255, 255, 255;
+  --fg: #f5f5f7;
+  --glass: rgba(14, 14, 17, 0.76);
+  --panel: rgba(26, 26, 30, 0.94);
+  --menu: rgba(34, 34, 38, 0.98);
+  --scrim: rgba(0, 0, 0, 0.5);
+  --scrim2: rgba(0, 0, 0, 0.3);
+  --bar: rgba(10, 10, 12, 0.72);
+  --thumb: #f5f5f7;
+  --thumb-fg: #111114;
+  --hl: rgba(255, 255, 255, 0.1);
+  --scheme: dark;
+  --font:
+    'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', 'Yu Gothic UI', system-ui,
+    sans-serif;
+}
+.th-washi {
+  --ink: 43, 35, 28;
+  --fg: #2b231c;
+  --glass:
+    radial-gradient(120% 90% at 8% 0%, rgba(255, 252, 244, 0.6), transparent 55%),
+    rgba(242, 234, 219, 0.9);
+  --panel: rgba(248, 242, 231, 0.97);
+  --menu: rgba(252, 248, 240, 0.99);
+  --scrim: rgba(43, 35, 28, 0.26);
+  --scrim2: rgba(43, 35, 28, 0.14);
+  --bar: rgba(242, 234, 219, 0.82);
+  --thumb: #b23a2b;
+  --thumb-fg: #fff;
+  --hl: rgba(255, 255, 255, 0.75);
+  --scheme: light;
+  --font: 'Noto Serif JP', 'Yu Mincho', 'Batang', serif;
+}
+
+/* Accent: user setting (default #0b6fe8); the Japanese theme forces vermilion. */
+.th-glass,
+.th-white,
+.th-black {
+  --accent: var(--accent-user, #0b6fe8);
+}
+.th-washi {
+  --accent: #b23a2b;
+}
+
+/* Colours that are the same in every theme. */
+.th-glass,
+.th-white,
+.th-black,
+.th-washi {
+  --on-accent: #fff; /* text and ticks on accent or red backgrounds */
+  --danger: #d63a40;
+  --cal-work: #6ec1ff;
+  --cal-personal: #6fe3a0;
+  --cal-family: #c79bff;
+  --cal-errand: #ffb86b;
+  --event-ink: #15183a; /* dark text on solid event bars */
+  --ok: #5fe08a; /* success tick, "saved" dot */
+  color-scheme: var(--scheme);
+}
+
+/* Light themes need a deeper green to stay legible. */
+.th-white,
+.th-washi {
+  --ok: #1c9a55;
+}

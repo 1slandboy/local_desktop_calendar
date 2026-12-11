@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "build": {
+    "devUrl": "http://localhost:1420/#gallery"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "widget",
+        "title": "Desktop Glass Calendar (component gallery, dev only)",
+        "width": 1440,
+        "height": 900,
+        "resizable": true
+      }
+    ]
+  }
+}

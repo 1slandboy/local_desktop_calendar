@@ -5,8 +5,11 @@ Read `BUILD_V1.md` first. It is the single source of truth for v1. The visual re
 
 ## Key rules
 
-- **Ask before every git action** (commit, tag, push, merge, rebase, reset, branch, force push).
-  Show `git diff --stat` and the exact message or command first. One "yes" = one action.
+- **Ask before every git action** (commit, tag, push, merge, rebase, reset, branch, force push) **and
+  before any command that changes the index**: `git add`, `git rm` (also `--cached`), `git mv`,
+  `git restore --staged`. Show `git diff --stat` and the exact message or command first. One "yes" =
+  one action. Read-only commands (`status`, `diff`, `log`, `show`) need no approval. `ask` rules in
+  `.claude/settings.json` enforce this, so it does not depend on memory.
 - Work on `main` only. One approved step at a time: plan, build, run checks, show results, wait.
   After approval: one Conventional Commit, then tag `step-NN-done`. Never commit with a failing check.
 - **Theme tokens only.** Use `rgba(var(--ink), A)` and `var(--fg)`; never raw `#fff` or

@@ -12,6 +12,8 @@ export default ts.config(
       'src-tauri/**',
       'playwright-report/**',
       'test-results/**',
+      'focus-shots/**',
+      'mockup-shots/**',
     ],
   },
   js.configs.recommended,
