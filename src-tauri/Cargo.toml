@@ -1,0 +1,25 @@
+[package]
+name = "desktop-glass-calendar"
+version = "0.1.0"
+description = "Local-only glass calendar widget for Windows"
+authors = ["1slandboy"]
+license = "MIT"
+edition = "2024"
+rust-version = "1.92"
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "2.13.0", features = [] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

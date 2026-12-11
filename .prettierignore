@@ -1,0 +1,9 @@
+docs/design/
+dist/
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+pnpm-lock.yaml
+playwright-report/
+test-results/
+BUILD_V1.md
