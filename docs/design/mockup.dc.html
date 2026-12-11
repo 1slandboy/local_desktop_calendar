@@ -1,0 +1,1334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Startup calendar popup on Windows desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Noto+Sans+KR:wght@400;500;600;700&amp;family=Noto+Serif+JP:wght@400;600;700&amp;family=Noto+Serif+KR:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.th-glass{--ink:255,255,255;--fg:#fff;--glass:rgba(30,34,66,.46);--panel:rgba(32,36,72,.86);--menu:rgba(40,44,86,.97);--scrim:rgba(8,10,30,.5);--scrim2:rgba(8,10,30,.3);--bar:rgba(18,20,44,.55);--thumb:#fff;--thumb-fg:#15183a;--hl:rgba(255,255,255,.25);--scheme:dark;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
+.th-white{--ink:22,24,40;--fg:#16182b;--glass:rgba(255,255,255,.74);--panel:rgba(255,255,255,.92);--menu:rgba(255,255,255,.98);--scrim:rgba(20,22,40,.28);--scrim2:rgba(20,22,40,.14);--bar:rgba(246,247,251,.78);--thumb:#fff;--thumb-fg:#16182b;--hl:rgba(255,255,255,.95);--scheme:light;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
+.th-black{--ink:255,255,255;--fg:#f5f5f7;--glass:rgba(14,14,17,.76);--panel:rgba(26,26,30,.94);--menu:rgba(34,34,38,.98);--scrim:rgba(0,0,0,.5);--scrim2:rgba(0,0,0,.3);--bar:rgba(10,10,12,.72);--thumb:#f5f5f7;--thumb-fg:#111114;--hl:rgba(255,255,255,.1);--scheme:dark;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
+.th-washi{--ink:43,35,28;--fg:#2b231c;--glass:radial-gradient(120% 90% at 8% 0%,rgba(255,252,244,.6),transparent 55%),rgba(242,234,219,.9);--panel:rgba(248,242,231,.97);--menu:rgba(252,248,240,.99);--scrim:rgba(43,35,28,.26);--scrim2:rgba(43,35,28,.14);--bar:rgba(242,234,219,.82);--thumb:#b23a2b;--thumb-fg:#fff;--hl:rgba(255,255,255,.75);--scheme:light;--font:'Noto Serif JP','Noto Serif KR',serif}
+.th-washi .pop{border-color:rgba(43,35,28,.28)!important}
+button,input{font-family:inherit;color:inherit}
+input::placeholder{color:rgba(var(--ink),.7)}
+@keyframes popIn{from{opacity:0;transform:translateY(-18px) scale(.96);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes rowIn{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+@keyframes slideIn{from{opacity:0;transform:translateX(30px) scale(.97)}to{opacity:1;transform:none}}
+.toastIn2{animation:slideIn .5s cubic-bezier(.2,.9,.25,1) both}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,18px) scale(.95)}to{opacity:1;transform:translate(-50%,0)}}
+.pop{animation:popIn .9s cubic-bezier(.2,.9,.25,1) both}
+.view{animation:viewIn .45s cubic-bezier(.2,.9,.25,1) both}
+.fade{animation:viewIn .4s .22s cubic-bezier(.2,.9,.25,1) both}
+.row{animation:rowIn .5s cubic-bezier(.2,.9,.25,1) both}
+.gone{display:none!important}
+.grab{cursor:grab;touch-action:none}.grab:active{cursor:grabbing}
+.notes{outline:none}.notes p{margin:0 0 4px}.notes ul,.notes ol{margin:0 0 12px;padding-left:20px}.notes li{margin:1px 0}.notes u{text-underline-offset:3px}.notes s,.notes strike{color:rgba(var(--ink),.6)}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-track{margin:16px 0}::-webkit-scrollbar-button,::-webkit-scrollbar-button:single-button,::-webkit-scrollbar-button:vertical:decrement,::-webkit-scrollbar-button:vertical:increment{display:none;height:0;width:0;background:none}::-webkit-scrollbar-thumb{background:rgba(var(--ink),.24);background-clip:padding-box;border:3px solid transparent;border-radius:6px}::-webkit-scrollbar-thumb:hover{background:rgba(var(--ink),.38);background-clip:padding-box}
+:focus{outline:none}:focus-visible{outline:2px solid rgba(var(--ink),.75);outline-offset:2px}
+input[type=text]:focus,input[type=number]:focus,input[type=date]:focus,input[type=time]:focus,textarea:focus{border-color:rgba(var(--ink),.6)!important;background:rgba(var(--ink),.14)!important}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input[type=date],input[type=time]{color-scheme:var(--scheme);font-family:inherit}::-webkit-calendar-picker-indicator{opacity:.7;cursor:pointer}::-webkit-calendar-picker-indicator:hover{opacity:1}
+.ck{-webkit-appearance:none;appearance:none;flex:none;width:18px!important;height:18px!important;margin:0!important;border-radius:5px;border:1.6px solid rgba(var(--ink),.55);background:transparent;display:grid;place-content:center;cursor:pointer;transition:background .15s,border-color .15s}
+.ck:checked{background:var(--c,#0b6fe8);border-color:transparent}.ck:checked::after{content:"";width:9px;height:5px;margin-top:-2px;border:2.2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg)}
+.ddo:hover{background:rgba(var(--ink),.12)!important}
+.addc{opacity:0;transition:opacity .15s}.dcell:hover .addc,.addc:focus-visible{opacity:1}
+.chip{transition:filter .2s}.chip:hover{filter:brightness(1.15)}
+.tb{transition:background .2s}.tb:hover{background:rgba(var(--ink),.16)!important}
+.ev{transition:transform .25s cubic-bezier(.2,.9,.25,1),background .25s}.ev:hover{transform:translateY(-2px);background:rgba(var(--ink),.22)!important}
+.cell{transition:background .2s,border-color .2s}.cell:hover{background:rgba(var(--ink),.15)!important}
+.mc{transition:box-shadow .2s,background .2s}.mc:hover{box-shadow:inset 0 0 0 1.5px rgba(var(--ink),.6)}
+.ib{transition:background .2s,transform .15s}.ib:hover{background:rgba(var(--ink),.26)!important}
+.seg{transition:color .35s}
+button{transition:transform .15s}button:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div ref="{{setRoot}}" class="{{themeClass}}" onPointerDown="{{outsidePeek}}" style="position:relative;width:100%;height:100vh;min-width:1040px;min-height:680px;box-sizing:border-box;overflow:hidden;font-family:var(--font);color:var(--fg);background:radial-gradient(60% 70% at 18% 18%,#4f6dff 0%,transparent 62%),radial-gradient(55% 75% at 88% 28%,#a54bd8 0%,transparent 62%),radial-gradient(70% 65% at 58% 105%,#1aa9c4 0%,transparent 62%),linear-gradient(160deg,#1a1e4c,#0b0e2c)">
+
+<div style="position:absolute;left:8%;top:30%;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff9a7a,#ff5f9e 55%,transparent 72%);opacity:.85"></div>
+<div style="position:absolute;left:61%;top:36%;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#5ce1e6,#3a7bff 55%,transparent 72%);opacity:.8"></div>
+<div style="position:absolute;left:44%;top:6%;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffd36e,#ff8a4c 55%,transparent 72%);opacity:.7"></div>
+
+<!-- the widget: starts top-right; drag its header to move it, drag any edge or corner to resize.
+     default 1200×660 · min 980×540 · max 1400×800 (and never past the screen) -->
+<div ref="{{setW}}" class="{{wClass}}" style="position:absolute;top:24px;right:24px;box-sizing:border-box;width:1200px;height:660px;padding:22px;border-radius:30px;background:var(--glass);backdrop-filter:blur(44px) saturate(170%);-webkit-backdrop-filter:blur(44px) saturate(170%);border:1px solid rgba(var(--ink),.28);box-shadow:0 30px 80px rgba(5,8,30,.45),inset 0 1px 0 var(--hl)">
+<div class="fade" style="height:100%;display:flex;gap:22px">
+
+<!-- ===== calendar ===== -->
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:18px">
+
+  <!-- header (drag to move) -->
+  <div class="grab" onPointerDown="{{dragDown}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragUp}}" style="display:flex;align-items:center;gap:12px">
+    <div style="flex:1;min-width:0">
+      <div style="font-size:13px;color:rgba(var(--ink),.8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Good morning · Today is Mon, Nov 30</div>
+      <div style="font-size:26px;font-weight:700;letter-spacing:-.6px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{title}}</div>
+    </div>
+    <div style="display:flex;gap:6px;flex:none">
+      <button class="ib" aria-label="Previous" onClick="{{prev}}" style="width:36px;height:36px;border:0;border-radius:18px;background:rgba(var(--ink),.12);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <button class="ib" onClick="{{goToday}}" style="height:36px;padding:0 14px;border:0;border-radius:18px;background:rgba(var(--ink),.12);cursor:pointer;font-size:13px;font-weight:600">Today</button>
+      <button class="ib" aria-label="Next" onClick="{{next}}" style="width:36px;height:36px;border:0;border-radius:18px;background:rgba(var(--ink),.12);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+    </div>
+    <div role="group" aria-label="Calendar view" style="position:relative;flex:none;display:flex;padding:4px;border-radius:22px;background:rgba(var(--ink),.12)">
+      <div style="{{segStyle}}"></div>
+      <sc-for list="{{segs}}" as="s" hint-placeholder-count="3">
+        <button class="seg" onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="{{s.style}}">{{s.label}}</button>
+      </sc-for>
+    </div>
+    <button class="ib" aria-label="Theme" title="Theme" aria-expanded="{{themeOpen}}" onClick="{{toggleTheme}}" style="flex:none;width:36px;height:36px;border:0;border-radius:18px;background:rgba(var(--ink),.12);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"></path><circle cx="7.5" cy="11" r="1.2" fill="currentColor"></circle><circle cx="10" cy="7" r="1.2" fill="currentColor"></circle><circle cx="15" cy="7.5" r="1.2" fill="currentColor"></circle></svg></button>
+    <button class="ib" aria-label="Calendars" aria-expanded="{{calsOpen}}" onClick="{{toggleCals}}" style="flex:none;width:36px;height:36px;border:0;border-radius:18px;background:rgba(var(--ink),.12);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></button>
+  </div>
+
+  <!-- body -->
+  <div style="flex:1;min-height:0">
+
+    <!-- DAY -->
+    <sc-if value="{{isDay}}" hint-placeholder-val="{{ false }}">
+    <div class="view" style="height:100%;display:flex;gap:28px">
+      <div style="width:262px;flex:none;display:flex;flex-direction:column;gap:18px">
+        <div>
+          <div style="font-size:44px;font-weight:700;letter-spacing:-1.6px;line-height:1.05">{{selWeekday}}</div>
+          <div style="font-size:20px;font-weight:500;color:rgba(var(--ink),.82);margin-top:2px">{{selMonthDay}}</div>
+        </div>
+        <div>
+          <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;font-size:11px;font-weight:600;color:rgba(var(--ink),.75);margin-bottom:4px"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div>
+          <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px">
+            <sc-for list="{{monthCells}}" as="c" hint-placeholder-count="35">
+              <button class="mc" onClick="{{c.pick}}" aria-label="{{c.aria}}" style="{{c.miniStyle}}">{{c.n}}<span style="{{c.dotStyle}}"></span></button>
+            </sc-for>
+          </div>
+        </div>
+      </div>
+      <div style="width:1px;background:rgba(var(--ink),.18)"></div>
+      <div style="flex:1;min-width:0;overflow:auto;display:flex;flex-direction:column;gap:10px">
+        <div style="font-size:12px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:rgba(var(--ink),.75)">{{dayHeading}}</div>
+        <sc-for list="{{dayEvents}}" as="e" hint-placeholder-count="3">
+          <button class="ev row" onClick="{{e.open}}" aria-label="{{e.aria}}" style="{{e.rowStyle}}">
+            <span style="width:10px;height:10px;border-radius:5px;flex:none;background:{{e.color}}"></span>
+            <span style="width:118px;flex:none;font-size:13px;font-weight:700">{{e.label}}</span>
+            <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+              <span style="display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;min-width:0"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{e.title}}</span><sc-if value="{{e.rec}}" hint-placeholder-val="{{ false }}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Repeats"><path d="M17 2l3 3-3 3"></path><path d="M4 11V9a4 4 0 0 1 4-4h12"></path><path d="M7 22l-3-3 3-3"></path><path d="M20 13v2a4 4 0 0 1-4 4H4"></path></svg></sc-if><sc-if value="{{e.priv}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" role="img" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></sc-if></span>
+              <sc-if value="{{e.hasLoc}}" hint-placeholder-val="{{ false }}"><span style="font-size:12.5px;color:rgba(var(--ink),.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{e.loc}}</span></sc-if>
+            </span>
+            <span style="flex:none;font-size:12px;color:rgba(var(--ink),.75)">{{e.catName}}</span>
+          </button>
+        </sc-for>
+        <sc-if value="{{dayEmpty}}" hint-placeholder-val="{{ false }}">
+          <div class="row" style="padding:16px;border-radius:18px;border:1px dashed rgba(var(--ink),.3);font-size:14px;color:rgba(var(--ink),.8)">Nothing scheduled. Add something below.</div>
+        </sc-if>
+        <div style="font-size:12px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:rgba(var(--ink),.75);margin-top:14px">Coming up</div>
+        <sc-for list="{{upcoming}}" as="u" hint-placeholder-count="3">
+          <button class="ev row" onClick="{{u.open}}" aria-label="{{u.aria}}" style="display:flex;gap:12px;align-items:center;width:100%;padding:11px 14px;border:0;border-radius:16px;background:rgba(var(--ink),.07);cursor:pointer;text-align:left;animation-delay:{{u.delay}}">
+            <span style="width:8px;height:8px;border-radius:4px;flex:none;background:{{u.color}}"></span>
+            <span style="width:96px;flex:none;font-size:12.5px;color:rgba(var(--ink),.8)">{{u.date}}</span>
+            <span style="flex:1;min-width:0;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{u.title}}</span>
+            <span style="flex:none;font-size:12px;color:rgba(var(--ink),.75)">{{u.label}}</span>
+          </button>
+        </sc-for>
+        <sc-if value="{{noUpcoming}}" hint-placeholder-val="{{ false }}">
+          <div style="font-size:13.5px;color:rgba(var(--ink),.75)">Nothing else on the calendar yet.</div>
+        </sc-if>
+      </div>
+    </div>
+    </sc-if>
+
+    <!-- WEEK -->
+    <sc-if value="{{isWeek}}" hint-placeholder-val="{{ false }}">
+    <div class="view" style="height:100%;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px">
+      <sc-for list="{{weekDays}}" as="w" hint-placeholder-count="7">
+        <div class="dcell" style="{{w.colStyle}}">
+          <button class="cell" onClick="{{w.pick}}" aria-label="{{w.aria}}" style="border:0;background:transparent;padding:4px;border-radius:12px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start">
+            <span style="font-size:11px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:rgba(var(--ink),.78)">{{w.dow}}</span>
+            <span style="{{w.numStyle}}">{{w.n}}</span>
+          </button>
+          <button class="addc" onClick="{{w.add}}" aria-label="{{w.addAria}}" style="position:absolute;top:8px;right:8px;width:28px;height:28px;border:0;border-radius:14px;background:rgba(var(--ink),.18);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+          <sc-for list="{{w.items}}" as="e" hint-placeholder-count="2">
+            <button class="ev row" onClick="{{e.open}}" aria-label="{{e.aria}}" style="{{e.weekStyle}}">
+              <span style="display:flex;align-items:center;gap:6px;font-size:11.5px;opacity:.85"><span style="{{e.dotStyle}}"></span>{{e.label}}</span>
+              <span style="display:-webkit-box;font-size:13px;font-weight:600;line-height:1.3;margin-top:3px;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{e.title}}</span>
+            </button>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+    </sc-if>
+
+    <!-- MONTH -->
+    <sc-if value="{{isMonth}}" hint-placeholder-val="{{ true }}">
+    <div class="view" style="height:100%;display:flex;flex-direction:column;gap:6px">
+      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;padding:0 9px;font-size:11px;font-weight:600;letter-spacing:.7px;text-transform:uppercase;color:rgba(var(--ink),.78)"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
+      <div style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:6px">
+        <sc-for list="{{monthCells}}" as="c" hint-placeholder-count="35">
+          <div class="dcell" style="{{c.cellStyle}}">
+            <button class="mc" onClick="{{c.pick}}" aria-label="{{c.aria}}" style="{{c.numStyle}}">{{c.n}}</button>
+            <button class="addc" onClick="{{c.add}}" aria-label="{{c.addAria}}" style="position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:12px;background:rgba(var(--ink),.18);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+            <sc-for list="{{c.items}}" as="e" hint-placeholder-count="2">
+              <button class="chip" onClick="{{e.open}}" aria-label="{{e.aria}}" style="{{e.chipStyle}}"><span style="{{e.dotStyle}}"></span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{e.title}}</span></button>
+            </sc-for>
+            <sc-if value="{{c.hasMore}}" hint-placeholder-val="{{ false }}">
+              <button onClick="{{c.pick}}" style="border:0;background:transparent;padding:0 6px;cursor:pointer;font-size:11px;color:rgba(var(--ink),.8)">{{c.more}}</button>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    </sc-if>
+
+  </div>
+
+  <!-- footer -->
+  <div style="display:flex;gap:10px;align-items:center">
+    <label for="quick-add" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Quick add event</label>
+    <input id="quick-add" type="text" value="{{draft}}" onChange="{{onDraft}}" onKeyDown="{{onKey}}" placeholder="Quick add…  e.g. Dinner Friday 7pm" style="flex:1;min-width:0;height:46px;box-sizing:border-box;padding:0 18px;border-radius:23px;border:1px solid rgba(var(--ink),.28);background:rgba(var(--ink),.12);color:var(--fg);font-size:14px;outline:none">
+    <button onClick="{{add}}" style="height:46px;padding:0 20px;border:0;border-radius:23px;font-size:14px;font-weight:600;cursor:pointer;background:rgba(var(--ink),.16)">Add</button>
+    <button onClick="{{newEvent}}" style="flex:none;height:46px;padding:0 18px 0 14px;border:0;border-radius:23px;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;background:{{accent}};color:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New event</button>
+  </div>
+</div>
+
+<div style="width:1px;flex:none;background:rgba(var(--ink),.18)"></div>
+
+<!-- ===== tasks: free-form notes, same height as the calendar ===== -->
+<aside aria-label="Tasks" style="width:310px;flex:none;min-height:0;display:flex;flex-direction:column;gap:10px">
+  <div class="grab" onPointerDown="{{dragDown}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragUp}}" style="display:flex;align-items:center;gap:8px;height:44px">
+    <div style="flex:1;min-width:0;font-size:20px;font-weight:700;letter-spacing:-.4px">Tasks</div>
+    <button class="ib" aria-label="Hide calendar" onClick="{{collapse}}" style="flex:none;width:36px;height:36px;border:0;border-radius:18px;background:rgba(var(--ink),.12);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"></path></svg></button>
+  </div>
+  <div style="flex:1;min-height:0;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;background:rgba(var(--ink),.07);border:1px solid rgba(var(--ink),.14)">
+    <div ref="{{setEd}}" class="notes" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Tasks" onKeyDown="{{edKey}}" style="flex:1;min-height:0;overflow:auto;padding:12px 14px;font-size:14px;line-height:1.5;color:var(--fg)">
+<p><b><u>Personal Tasks</u></b></p>
+<ul><li>Build a portfolio website · 11/30/26</li><li>Finish side project · 12/31/26</li><li>Plan a video series · Not set</li><li>Organise photo library</li><li>Declutter the desk</li><li>Review a friend’s proposal</li><li>Renew library card</li></ul>
+<p><b><u>Skill Building</u></b></p>
+<ul><li>Practise an instrument</li><li>Learn a new language</li><li>Read about project management</li></ul>
+<p><b><u>Courses</u></b></p>
+<ul><li>Intro to cloud computing</li><li>Data visualisation basics</li><li>Introduction to machine learning</li></ul>
+<p><b><u>Practice Skills</u></b></p>
+<ul><li>Practise explaining a project clearly</li><li>Prepare short presentations and answer questions</li><li>Public speaking</li><li>Giving and receiving feedback</li></ul>
+    </div>
+    <div role="toolbar" aria-label="Text formatting" style="flex:none;display:flex;gap:2px;padding:6px;border-top:1px solid rgba(var(--ink),.14);background:rgba(var(--ink),.04)">
+      <button class="tb" onMouseDown="{{keepSel}}" onClick="{{fBold}}" aria-label="Bold (Ctrl+B)" title="Bold (Ctrl+B)" style="width:44px;height:36px;border:0;border-radius:10px;background:transparent;cursor:pointer;font-size:16px;font-weight:800">B</button>
+      <button class="tb" onMouseDown="{{keepSel}}" onClick="{{fItalic}}" aria-label="Italic (Ctrl+I)" title="Italic (Ctrl+I)" style="width:44px;height:36px;border:0;border-radius:10px;background:transparent;cursor:pointer;font-size:17px;font-style:italic;font-family:Georgia,serif">I</button>
+      <button class="tb" onMouseDown="{{keepSel}}" onClick="{{fUnder}}" aria-label="Underline (Ctrl+U)" title="Underline (Ctrl+U)" style="width:44px;height:36px;border:0;border-radius:10px;background:transparent;cursor:pointer;font-size:16px;text-decoration:underline;text-underline-offset:3px">U</button>
+      <button class="tb" onMouseDown="{{keepSel}}" onClick="{{fStrike}}" aria-label="Strikethrough (Ctrl+Shift+X)" title="Strikethrough (Ctrl+Shift+X)" style="width:44px;height:36px;border:0;border-radius:10px;background:transparent;cursor:pointer;font-size:15px;text-decoration:line-through">ab</button>
+      <button class="tb" onMouseDown="{{keepSel}}" onClick="{{fList}}" aria-label="Bullet list (Ctrl+Shift+L)" title="Bullet list (Ctrl+Shift+L)" style="width:44px;height:36px;border:0;border-radius:10px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="4.5" cy="6" r="1" fill="currentColor"></circle><circle cx="4.5" cy="12" r="1" fill="currentColor"></circle><circle cx="4.5" cy="18" r="1" fill="currentColor"></circle><path d="M9 6h11M9 12h11M9 18h11"></path></svg></button>
+    </div>
+  </div>
+</aside>
+
+
+</div>
+<!-- theme picker -->
+<sc-if value="{{themeOpen}}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-label="Theme" onKeyDown="{{themeKey}}" style="position:absolute;top:80px;right:377px;z-index:15;width:300px;box-sizing:border-box;padding:14px;border-radius:18px;color-scheme:var(--scheme);background:var(--panel);backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border:1px solid rgba(var(--ink),.22);box-shadow:0 18px 40px rgba(5,8,30,.45);display:flex;flex-direction:column;gap:10px">
+  <div style="display:flex;align-items:center;justify-content:space-between"><div style="font-size:14px;font-weight:700">Theme</div><button class="ib" aria-label="Close theme" onClick="{{toggleTheme}}" style="width:30px;height:30px;border:0;border-radius:15px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+    <sc-for list="{{themes}}" as="t" hint-placeholder-count="4">
+      <button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.cardStyle}}">
+        <span style="{{t.prevStyle}}"><span style="{{t.barStyle}}"></span><span style="{{t.lineStyle}}"></span><span style="{{t.line2Style}}"></span><span style="{{t.dotStyle}}"></span></span>
+        <span style="display:block;padding:8px 2px 2px;font-size:13px;font-weight:600;text-align:left">{{t.name}}</span>
+      </button>
+    </sc-for>
+  </div>
+</div>
+</sc-if>
+
+<!-- calendars popover -->
+<sc-if value="{{calsOpen}}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-label="Calendars" onKeyDown="{{calsKey}}" style="position:absolute;top:76px;right:377px;z-index:15;width:290px;box-sizing:border-box;padding:14px;border-radius:18px;color-scheme:var(--scheme);background:var(--panel);backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border:1px solid rgba(var(--ink),.22);box-shadow:0 18px 40px rgba(5,8,30,.5);display:flex;flex-direction:column;gap:6px">
+  <sc-if value="{{calListOpen}}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px"><div style="font-size:14px;font-weight:700">My calendars</div><button class="ib" aria-label="Close calendars" onClick="{{toggleCals}}" style="width:30px;height:30px;border:0;border-radius:15px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+    <sc-for list="{{calList}}" as="k" hint-placeholder-count="4">
+      <div style="display:flex;align-items:center;gap:4px">
+        <label for="{{k.id}}" style="flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:36px;padding:0 6px;border-radius:10px;cursor:pointer;font-size:14px"><input id="{{k.id}}" type="checkbox" class="ck" checked="{{k.shown}}" onChange="{{k.toggle}}" style="{{k.boxStyle}}">{{k.name}}</label>
+        <span style="font-size:11.5px;color:rgba(var(--ink),.72);white-space:nowrap">{{k.defText}}</span>
+        <button class="ib" aria-label="{{k.setAria}}" title="Default notifications" onClick="{{k.settings}}" style="flex:none;width:32px;height:32px;border:0;border-radius:16px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg></button>
+      </div>
+    </sc-for>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid rgba(var(--ink),.14);font-size:12.5px;color:rgba(var(--ink),.85)"><span style="width:8px;height:8px;border-radius:4px;background:#5fe08a"></span>Saved on this PC</div>
+  </sc-if>
+  <sc-if value="{{calSetOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="display:flex;align-items:center;gap:6px;margin:-4px 0 2px -6px">
+      <button class="ib" aria-label="Back to calendars" onClick="{{calSetBack}}" style="flex:none;width:32px;height:32px;border:0;border-radius:16px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+      <span style="width:10px;height:10px;border-radius:5px;flex:none;background:{{cset.color}}"></span>
+      <div style="font-size:14px;font-weight:700">{{cset.name}}</div>
+    </div>
+    <div style="font-size:13px;font-weight:600">Default notifications</div>
+    <div style="font-size:12px;line-height:1.4;color:rgba(var(--ink),.75);margin-bottom:4px">New events in this calendar start with these pop-ups. You can still change them per event.</div>
+    <sc-for list="{{cset.rows}}" as="r" hint-placeholder-count="1">
+      <div style="display:flex;gap:6px;align-items:center">
+        <input id="{{r.id}}" type="number" min="0" max="999" aria-label="Notify how many" value="{{r.n}}" onChange="{{r.setN}}" style="width:60px;height:36px;box-sizing:border-box;padding:0 10px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px">
+        <div style="position:relative;width:108px">
+          <button class="ib" aria-haspopup="listbox" aria-expanded="{{r.exp}}" aria-label="Notification unit" onClick="{{r.toggle}}" style="display:flex;align-items:center;gap:6px;width:100%;height:36px;box-sizing:border-box;padding:0 10px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><span style="flex:1">{{r.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button>
+          <sc-if value="{{r.open}}" hint-placeholder-val="{{ false }}">
+            <div role="listbox" aria-label="Notification unit" style="position:absolute;left:0;top:calc(100% + 6px);z-index:30;min-width:100%;box-sizing:border-box;padding:6px;border-radius:12px;background:var(--menu);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(var(--ink),.22);box-shadow:0 14px 34px rgba(5,8,30,.5);display:flex;flex-direction:column;gap:2px">
+              <sc-for list="{{r.opts}}" as="o" hint-placeholder-count="4"><button class="ddo" role="option" aria-selected="{{o.on}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.name}}</button></sc-for>
+            </div>
+          </sc-if>
+        </div>
+        <span style="font-size:12.5px;color:rgba(var(--ink),.8)">before</span>
+        <button class="ib" aria-label="{{r.aria}}" onClick="{{r.remove}}" style="flex:none;width:30px;height:30px;border:0;border-radius:15px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+    </sc-for>
+    <sc-if value="{{cset.none}}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;color:rgba(var(--ink),.75)">No default notifications.</div></sc-if>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+      <button class="ib" onClick="{{cset.add}}" style="height:32px;padding:0 12px;border:0;border-radius:16px;background:rgba(var(--ink),.1);cursor:pointer;font-size:13px;font-weight:600">+ Add notification</button>
+      <button class="ib" onClick="{{cset.test}}" style="height:32px;padding:0 12px;border:0;border-radius:16px;background:rgba(var(--ink),.1);cursor:pointer;font-size:13px;font-weight:600">Send a test</button>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<!-- event editor -->
+<sc-if value="{{formOpen}}" hint-placeholder-val="{{ false }}">
+<div ref="{{setLayer}}" style="position:absolute;inset:0;z-index:20;box-sizing:border-box;padding:16px;border-radius:30px;background:var(--scrim);display:flex;align-items:center;justify-content:center">
+<div class="view" role="dialog" aria-modal="true" aria-labelledby="ev-heading" onKeyDown="{{formKey}}" onPointerDownCapture="{{ddOutside}}" onScroll="{{ddClose}}" style="width:min(620px,100%);max-height:100%;overflow:auto;box-sizing:border-box;padding:22px;border-radius:22px;color-scheme:var(--scheme);background:var(--panel);backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border:1px solid rgba(var(--ink),.22);box-shadow:0 24px 60px rgba(5,8,30,.55);display:flex;flex-direction:column;gap:14px">
+
+  <div style="display:flex;align-items:center;gap:10px">
+    <h2 id="ev-heading" style="flex:1;margin:0;font-size:20px;font-weight:700;letter-spacing:-.3px">{{form.heading}}</h2>
+    <button class="ib" aria-label="Close" onClick="{{closeForm}}" style="width:36px;height:36px;border:0;border-radius:18px;background:rgba(var(--ink),.1);cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="ev-title" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Title</label>
+    <input id="ev-title" type="text" value="{{form.title}}" onChange="{{fTitle}}" placeholder="Add a title" style="height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;outline:none;min-width:0;height:46px;font-size:17px;font-weight:600">
+  </div>
+
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end">
+    <div style="display:flex;flex-direction:column;gap:6px;width:170px">
+      <label for="ev-cal" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Calendar</label>
+      <div class="ddw" style="position:relative;width:100%"><button id="ev-cal" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.cal.exp}}" aria-label="Calendar" onClick="{{dd.cal.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{dd.cal.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{dd.cal.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.cal.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+    </div>
+    <div role="group" aria-label="Event colour" style="display:flex;flex-direction:column;gap:6px">
+      <div style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Colour</div>
+      <div style="display:flex;gap:6px;height:40px;align-items:center"><sc-for list="{{form.swatches}}" as="w" hint-placeholder-count="9"><button aria-label="{{w.name}}" aria-pressed="{{w.on}}" onClick="{{w.pick}}" style="{{w.style}}"></button></sc-for></div>
+    </div>
+  </div>
+
+  <label for="ev-allday" style="display:flex;align-items:center;gap:10px;min-height:32px;font-size:14px;cursor:pointer;align-self:flex-start"><input id="ev-allday" type="checkbox" class="ck" checked="{{form.allDay}}" onChange="{{fAllDay}}" style="--c:{{accent}}">All day</label>
+
+  <div style="display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr);gap:8px;align-items:center">
+    <label for="ev-sd" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Starts</label>
+    <div class="ddw" style="position:relative;min-width:0"><button id="ev-sd" class="ib" aria-haspopup="dialog" aria-expanded="{{dp.sd.exp}}" aria-label="Start date" onClick="{{dp.sd.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dp.sd.label}}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.75"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></button></div>
+    <sc-if value="{{form.timed}}" hint-placeholder-val="{{ true }}">
+      <div class="ddw" style="position:relative;min-width:0"><button id="ev-st" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.st.exp}}" aria-label="Start time" onClick="{{dd.st.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.st.label}}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.75"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></button></div>
+      <div class="ddw" style="position:relative;min-width:0"><button id="ev-tzs" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.tzS.exp}}" aria-label="Start time zone" onClick="{{dd.tzS.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{dd.tzS.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{dd.tzS.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.tzS.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+    </sc-if>
+    <sc-if value="{{form.allDay}}" hint-placeholder-val="{{ false }}"><div></div><div></div></sc-if>
+    <label for="ev-ed" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Ends</label>
+    <div class="ddw" style="position:relative;min-width:0"><button id="ev-ed" class="ib" aria-haspopup="dialog" aria-expanded="{{dp.ed.exp}}" aria-label="End date" onClick="{{dp.ed.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dp.ed.label}}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.75"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></button></div>
+    <sc-if value="{{form.timed}}" hint-placeholder-val="{{ true }}">
+      <div class="ddw" style="position:relative;min-width:0"><button id="ev-et" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.et.exp}}" aria-label="End time" onClick="{{dd.et.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.et.label}}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.75"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></button></div>
+      <div class="ddw" style="position:relative;min-width:0"><button id="ev-tze" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.tzE.exp}}" aria-label="End time zone" onClick="{{dd.tzE.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{dd.tzE.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{dd.tzE.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.tzE.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+    </sc-if>
+    <sc-if value="{{form.allDay}}" hint-placeholder-val="{{ false }}"><div></div><div></div></sc-if>
+  </div>
+  <sc-if value="{{form.tzNote}}" hint-placeholder-val="{{ false }}"><div style="margin-top:-6px;font-size:12.5px;color:rgba(var(--ink),.8)">{{form.tzNote}}</div></sc-if>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <label for="ev-freq" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8);width:56px">Repeat</label>
+      <div class="ddw" style="position:relative;width:170px"><button id="ev-freq" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.freq.exp}}" aria-label="Repeat" onClick="{{dd.freq.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{dd.freq.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{dd.freq.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.freq.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      <sc-if value="{{form.custom}}" hint-placeholder-val="{{ false }}">
+        <span style="font-size:13px">every</span>
+        <input id="ev-int" type="number" min="1" max="99" aria-label="Repeat every" value="{{form.interval}}" onChange="{{fInterval}}" style="height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;outline:none;min-width:0;width:64px">
+        <div class="ddw" style="position:relative;width:120px"><button id="ev-unit" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.unit.exp}}" aria-label="Repeat unit" onClick="{{dd.unit.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{dd.unit.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{dd.unit.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.unit.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+      </sc-if>
+    </div>
+    <sc-if value="{{form.weekly}}" hint-placeholder-val="{{ false }}">
+      <div role="group" aria-label="Repeat on" style="display:flex;gap:6px;padding-left:66px"><sc-for list="{{form.dayBtns}}" as="b" hint-placeholder-count="7"><button aria-label="{{b.aria}}" aria-pressed="{{b.on}}" onClick="{{b.pick}}" style="{{b.style}}">{{b.l}}</button></sc-for></div>
+    </sc-if>
+    <sc-if value="{{form.repeats}}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-left:66px">
+        <label for="ev-end" style="font-size:13px">Ends</label>
+        <div class="ddw" style="position:relative;width:130px"><button id="ev-end" class="ib" aria-haspopup="listbox" aria-expanded="{{dd.end.exp}}" aria-label="Repeat ends" onClick="{{dd.end.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{dd.end.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{dd.end.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dd.end.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+        <sc-if value="{{form.endOn}}" hint-placeholder-val="{{ false }}"><div class="ddw" style="position:relative;width:170px"><button id="ev-until" class="ib" aria-haspopup="dialog" aria-expanded="{{dp.until.exp}}" aria-label="Repeat until" onClick="{{dp.until.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><span style="flex:1;width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{dp.until.label}}</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.75"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg></button></div></sc-if>
+        <sc-if value="{{form.endAfter}}" hint-placeholder-val="{{ false }}"><input id="ev-count" type="number" min="1" max="999" aria-label="Number of times" value="{{form.count}}" onChange="{{fCount}}" style="height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;outline:none;min-width:0;width:72px"><span style="font-size:13px">times</span></sc-if>
+      </div>
+    </sc-if>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="ev-loc" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Location</label>
+    <input id="ev-loc" type="text" value="{{form.loc}}" onChange="{{fLoc}}" placeholder="Add a place or link" style="height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;outline:none;min-width:0">
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px">
+    <label for="ev-desc" style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Description</label>
+    <textarea id="ev-desc" value="{{form.desc}}" onChange="{{fDesc}}" rows="3" placeholder="Add notes" style="height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;outline:none;min-width:0;height:auto;padding:10px 12px;resize:none;font-family:inherit;line-height:1.45"></textarea>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Attachments</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      <sc-for list="{{form.files}}" as="a" hint-placeholder-count="0">
+        <span style="display:flex;align-items:center;gap:4px;height:32px;padding:0 4px 0 12px;border-radius:16px;background:rgba(var(--ink),.12);font-size:13px"><span style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{a.name}}</span><button aria-label="{{a.aria}}" onClick="{{a.remove}}" style="width:26px;height:26px;border:0;border-radius:13px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span>
+      </sc-for>
+      <label for="ev-files" class="ib" style="display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;background:rgba(var(--ink),.1);cursor:pointer;font-size:13px;font-weight:600"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8"></path></svg>Attach files<input id="ev-files" type="file" multiple onChange="{{fFiles}}" style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden"></label>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="font-size:12px;font-weight:600;color:rgba(var(--ink),.8)">Notifications (pop-up)</div>
+    <sc-for list="{{form.rems}}" as="r" hint-placeholder-count="1">
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="{{r.id}}" type="number" min="0" max="999" aria-label="Notify how many" value="{{r.n}}" onChange="{{r.setN}}" style="height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;outline:none;min-width:0;width:72px">
+        <div class="ddw" style="position:relative;width:120px"><button  class="ib" aria-haspopup="listbox" aria-expanded="{{r.dd.exp}}" aria-label="Notification unit" onClick="{{r.dd.toggle}}" style="display:flex;align-items:center;gap:8px;width:100%;height:40px;box-sizing:border-box;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ink),.25);background:rgba(var(--ink),.1);color:var(--fg);font-size:14px;cursor:pointer;text-align:left"><sc-if value="{{r.dd.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{r.dd.dotStyle}}"></span></sc-if><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.dd.label}}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;opacity:.8"><path d="M6 9l6 6 6-6"></path></svg></button></div>
+        <span style="font-size:13px;color:rgba(var(--ink),.85)">before</span>
+        <button class="ib" aria-label="{{r.aria}}" onClick="{{r.remove}}" style="width:32px;height:32px;border:0;border-radius:16px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+    </sc-for>
+    <sc-if value="{{form.noRems}}" hint-placeholder-val="{{ false }}"><div style="font-size:13px;color:rgba(var(--ink),.75)">No notifications.</div></sc-if>
+    <button class="ib" onClick="{{addRem}}" style="align-self:flex-start;height:32px;padding:0 12px;border:0;border-radius:16px;background:rgba(var(--ink),.1);cursor:pointer;font-size:13px;font-weight:600">+ Add notification</button>
+  </div>
+
+
+  <sc-if value="{{form.hasErr}}" hint-placeholder-val="{{ false }}"><div role="alert" style="padding:10px 12px;border-radius:10px;background:rgba(255,110,110,.18);border:1px solid rgba(255,140,140,.5);font-size:13.5px">{{form.err}}</div></sc-if>
+
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:4px">
+    <sc-if value="{{editOne}}" hint-placeholder-val="{{ false }}"><button onClick="{{delAll}}" style="height:40px;padding:0 18px;border:0;border-radius:20px;background:#d63a40;cursor:pointer;font-size:14px;font-weight:700;color:#fff">Delete</button></sc-if>
+    <sc-if value="{{editRec}}" hint-placeholder-val="{{ false }}"><button onClick="{{delOne}}" style="height:40px;padding:0 18px;border:0;border-radius:20px;background:#d63a40;cursor:pointer;font-size:14px;font-weight:700;color:#fff">Delete this one</button><button onClick="{{delAll}}" style="height:40px;padding:0 18px;border:0;border-radius:20px;background:#d63a40;cursor:pointer;font-size:14px;font-weight:700;color:#fff">Delete series</button></sc-if>
+    <sc-if value="{{editing}}" hint-placeholder-val="{{ false }}"><button class="ib" onClick="{{duplicate}}" style="height:40px;padding:0 14px;border:0;border-radius:20px;background:rgba(var(--ink),.1);cursor:pointer;font-size:13.5px;font-weight:600">Duplicate</button></sc-if>
+    <div style="flex:1"></div>
+    <button class="ib" onClick="{{closeForm}}" style="height:40px;padding:0 16px;border:0;border-radius:20px;background:rgba(var(--ink),.1);cursor:pointer;font-size:14px;font-weight:600">Cancel</button>
+    <button onClick="{{saveForm}}" title="Save (Ctrl+Enter)" style="height:40px;padding:0 22px;border:0;border-radius:20px;cursor:pointer;font-size:14px;font-weight:700;background:{{accent}};color:#fff">Save</button>
+  </div>
+</div>
+<sc-if value="{{menu.open}}" hint-placeholder-val="{{ false }}">
+<div class="ddm" ref="{{menuRef}}" role="listbox" aria-label="{{menu.label}}" style="{{menu.style}}">
+  <sc-for list="{{menu.opts}}" as="o" hint-placeholder-count="4"><button class="ddo" role="option" aria-selected="{{o.on}}" onClick="{{o.pick}}" style="{{o.style}}"><sc-if value="{{o.hasDot}}" hint-placeholder-val="{{ false }}"><span style="{{o.dotStyle}}"></span></sc-if>{{o.name}}</button></sc-for>
+</div>
+</sc-if>
+<sc-if value="{{dpv.open}}" hint-placeholder-val="{{ false }}">
+<div class="ddm" role="dialog" aria-label="Choose a date" style="{{dpv.style}}">
+  <div style="display:flex;align-items:center;gap:4px;margin-bottom:6px">
+    <div style="flex:1;padding-left:6px;font-size:14px;font-weight:700">{{dpv.title}}</div>
+    <button class="ib" aria-label="Previous month" onClick="{{dpv.prev}}" style="width:32px;height:32px;border:0;border-radius:16px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--fg)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+    <button class="ib" aria-label="Next month" onClick="{{dpv.next}}" style="width:32px;height:32px;border:0;border-radius:16px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--fg)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;font-size:11px;font-weight:600;color:rgba(var(--ink),.7);margin-bottom:2px"><div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div></div>
+  <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px">
+    <sc-for list="{{dpv.days}}" as="d" hint-placeholder-count="35"><button aria-label="{{d.aria}}" aria-pressed="{{d.on}}" onClick="{{d.pick}}" style="{{d.style}}">{{d.n}}</button></sc-for>
+  </div>
+  <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1px solid rgba(var(--ink),.12)">
+    <sc-if value="{{dpv.hasClear}}" hint-placeholder-val="{{ false }}"><button class="ib" onClick="{{dpv.clear}}" style="height:32px;padding:0 12px;border:0;border-radius:16px;background:transparent;cursor:pointer;font-size:13px;font-weight:600;color:var(--fg)">Clear</button></sc-if>
+    <div style="flex:1"></div>
+    <button class="ib" onClick="{{dpv.today}}" style="height:32px;padding:0 12px;border:0;border-radius:16px;background:transparent;cursor:pointer;font-size:13px;font-weight:600;color:var(--fg)">Today</button>
+  </div>
+</div>
+</sc-if>
+</div>
+</sc-if>
+
+<!-- event summary (click an event) -->
+<sc-if value="{{peekOpen}}" hint-placeholder-val="{{ false }}">
+<div style="position:absolute;inset:0;z-index:20;border-radius:30px">
+<div class="view peekc" role="dialog" aria-modal="true" aria-labelledby="peek-title" onKeyDown="{{peekKey}}" style="{{peekCardStyle}}">
+  <div style="display:flex;justify-content:flex-end;gap:4px;margin:0 -6px -4px 0">
+    <button class="ib" aria-label="Edit event" title="Edit" onClick="{{peekEdit}}" style="width:38px;height:38px;border:0;border-radius:19px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg></button>
+    <button class="ib" aria-label="Duplicate event" title="Duplicate" onClick="{{peekDup}}" style="width:38px;height:38px;border:0;border-radius:19px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"></path></svg></button>
+    <button class="ib" aria-label="Delete event" title="Delete" onClick="{{peekDel}}" style="width:38px;height:38px;border:0;border-radius:19px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M19 6l-1 14H6L5 6"></path><path d="M10 11v6M14 11v6"></path></svg></button>
+    <button class="ib" aria-label="Close" title="Close" onClick="{{peekClose}}" style="width:38px;height:38px;border:0;border-radius:19px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+  </div>
+  <sc-if value="{{peek.confirm}}" hint-placeholder-val="{{ false }}">
+    <div role="alert" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:rgba(214,58,64,.16);border:1px solid rgba(255,140,140,.4)">
+      <span style="flex:1;min-width:120px;font-size:13.5px;font-weight:600">Delete repeating event</span>
+      <button onClick="{{peekDelOne}}" style="height:34px;padding:0 12px;border:0;border-radius:17px;background:#d63a40;color:#fff;cursor:pointer;font-size:13px;font-weight:700">This event</button>
+      <button onClick="{{peekDelAll}}" style="height:34px;padding:0 12px;border:0;border-radius:17px;background:#d63a40;color:#fff;cursor:pointer;font-size:13px;font-weight:700">All events</button>
+      <button class="ib" onClick="{{peekDelCancel}}" style="height:34px;padding:0 12px;border:0;border-radius:17px;background:rgba(var(--ink),.12);cursor:pointer;font-size:13px;font-weight:600">Cancel</button>
+    </div>
+  </sc-if>
+  <div style="display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:14px;row-gap:12px;align-items:start">
+    <span style="width:16px;height:16px;margin:6px 0 0 4px;border-radius:5px;background:{{peek.color}}"></span>
+    <div>
+      <div id="peek-title" style="font-size:22px;font-weight:700;letter-spacing:-.4px;line-height:1.25;overflow-wrap:anywhere">{{peek.title}}</div>
+      <div style="margin-top:4px;font-size:14px;color:rgba(var(--ink),.88)">{{peek.when}}</div>
+      <sc-if value="{{peek.tzLine}}" hint-placeholder-val="{{ false }}"><div style="margin-top:2px;font-size:12.5px;color:rgba(var(--ink),.75)">{{peek.tzLine}}</div></sc-if>
+      <sc-if value="{{peek.repeat}}" hint-placeholder-val="{{ false }}"><div style="margin-top:2px;font-size:13px;color:rgba(var(--ink),.8)">{{peek.repeat}}</div></sc-if>
+    </div>
+    <sc-if value="{{peek.loc}}" hint-placeholder-val="{{ false }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Location" style="margin:1px 0 0 3px;opacity:.85"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>
+      <div style="font-size:14px;line-height:1.45;overflow-wrap:anywhere">{{peek.loc}}</div>
+    </sc-if>
+    <sc-if value="{{peek.desc}}" hint-placeholder-val="{{ false }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" role="img" aria-label="Description" style="margin:1px 0 0 3px;opacity:.85"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+      <div style="font-size:14px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere">{{peek.desc}}</div>
+    </sc-if>
+    <sc-if value="{{peek.files}}" hint-placeholder-val="{{ false }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Attachments" style="margin:1px 0 0 3px;opacity:.85"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l8-8"></path></svg>
+      <div style="font-size:14px;line-height:1.45;overflow-wrap:anywhere">{{peek.files}}</div>
+    </sc-if>
+    <sc-if value="{{peek.rems}}" hint-placeholder-val="{{ false }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Notifications" style="margin:1px 0 0 3px;opacity:.85"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg>
+      <div style="font-size:14px;line-height:1.45">{{peek.rems}}</div>
+    </sc-if>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Calendar" style="margin:1px 0 0 3px;opacity:.85"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>
+    <div style="font-size:14px;line-height:1.45">{{peek.cal}}</div>
+  </div>
+</div>
+</div>
+</sc-if>
+
+<!-- resize handles: every edge and corner -->
+<div aria-hidden="true" onPointerDown="{{rzN}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;left:18px;right:18px;top:-5px;height:10px;cursor:ns-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzS}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;left:18px;right:18px;bottom:-5px;height:10px;cursor:ns-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzW}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;top:18px;bottom:18px;left:-5px;width:10px;cursor:ew-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzE}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;top:18px;bottom:18px;right:-5px;width:10px;cursor:ew-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzNW}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;left:-5px;top:-5px;width:22px;height:22px;cursor:nwse-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzNE}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;right:-5px;top:-5px;width:22px;height:22px;cursor:nesw-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzSW}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;left:-5px;bottom:-5px;width:22px;height:22px;cursor:nesw-resize;touch-action:none"></div>
+<div aria-hidden="true" onPointerDown="{{rzSE}}" onPointerMove="{{rzMove}}" onPointerUp="{{rzUp}}" style="position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;cursor:nwse-resize;touch-action:none"></div>
+</div>
+
+<!-- minimized pill (same top-right spot) -->
+<sc-if value="{{collapsed}}" hint-placeholder-val="{{ false }}">
+<div ref="{{setPill}}" class="pop" style="position:absolute;top:24px;right:24px;box-sizing:border-box;width:360px;height:64px;border-radius:32px;overflow:hidden;background:var(--glass);backdrop-filter:blur(44px) saturate(170%);-webkit-backdrop-filter:blur(44px) saturate(170%);border:1px solid rgba(var(--ink),.28);box-shadow:0 30px 80px rgba(5,8,30,.45),inset 0 1px 0 var(--hl)">
+  <button class="fade grab" onClick="{{expand}}" onPointerDown="{{pillDown}}" onPointerMove="{{dragMove}}" onPointerUp="{{dragUp}}" aria-label="Open calendar (drag to move)" style="width:100%;height:100%;border:0;background:transparent;cursor:grab;display:flex;align-items:center;gap:12px;padding:0 14px 0 11px;text-align:left">
+    <span style="width:42px;height:42px;border-radius:21px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;background:{{accent}};color:#fff"><span style="font-size:9px;font-weight:700;letter-spacing:.7px">NOV</span><span style="font-size:16px;font-weight:700">30</span></span>
+    <span style="flex:1;min-width:0"><span style="display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{pillTitle}}</span><span style="display:block;font-size:12px;color:rgba(var(--ink),.78)">{{pillSub}}</span></span>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"></path></svg>
+  </button>
+</div>
+</sc-if>
+
+<!-- notification pop-ups (bottom-right, above the taskbar) -->
+<div role="status" aria-live="polite" style="position:absolute;right:16px;bottom:64px;z-index:70;width:340px;display:flex;flex-direction:column;gap:10px;pointer-events:none">
+  <sc-for list="{{alerts}}" as="a" hint-placeholder-count="0">
+    <div class="toastIn2" style="pointer-events:auto;box-sizing:border-box;padding:12px 12px 12px 14px;border-radius:18px;background:var(--panel);backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border:1px solid rgba(var(--ink),.24);box-shadow:0 18px 40px rgba(5,8,30,.5);display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;align-items:center;gap:8px;font-size:11.5px;color:rgba(var(--ink),.78)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg><span style="flex:1">Desktop Glass Calendar</span><button class="ib" aria-label="{{a.closeAria}}" onClick="{{a.dismiss}}" style="width:28px;height:28px;margin:-6px -4px -6px 0;border:0;border-radius:14px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span style="width:4px;align-self:stretch;border-radius:2px;flex:none;background:{{a.color}}"></span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:15px;font-weight:700;line-height:1.3;overflow-wrap:anywhere">{{a.title}}</div>
+          <div style="margin-top:2px;font-size:13px;color:rgba(var(--ink),.88)">{{a.when}}</div>
+          <sc-if value="{{a.loc}}" hint-placeholder-val="{{ false }}"><div style="margin-top:1px;font-size:12.5px;color:rgba(var(--ink),.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{a.loc}}</div></sc-if>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <sc-if value="{{a.canOpen}}" hint-placeholder-val="{{ true }}"><button class="ib" onClick="{{a.open}}" style="flex:1;height:34px;border:0;border-radius:17px;background:rgba(var(--ink),.12);cursor:pointer;font-size:13px;font-weight:600">Open</button></sc-if>
+        <button class="ib" onClick="{{a.snooze}}" style="flex:1;height:34px;border:0;border-radius:17px;background:rgba(var(--ink),.12);cursor:pointer;font-size:13px;font-weight:600">Snooze 5 min</button>
+        <button onClick="{{a.dismiss}}" style="flex:1;height:34px;border:0;border-radius:17px;cursor:pointer;font-size:13px;font-weight:700;background:{{accent}};color:#fff">Dismiss</button>
+      </div>
+    </div>
+  </sc-for>
+</div>
+
+<!-- toast -->
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{ false }}">
+  <div role="status" style="position:absolute;left:50%;bottom:78px;animation:toastIn .5s cubic-bezier(.2,.9,.25,1) both;display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:24px;background:var(--panel);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(var(--ink),.25);font-size:13.5px;font-weight:500;white-space:nowrap"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5fe08a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>{{toast}}</div>
+</sc-if>
+
+<!-- taskbar -->
+<div style="position:absolute;left:0;right:0;bottom:0;height:52px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bar);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border-top:1px solid rgba(var(--ink),.12)">
+  <div style="width:40px;height:40px;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1.5" fill="#6ec1ff"></rect><rect x="11" y="1" width="8" height="8" rx="1.5" fill="#6ec1ff"></rect><rect x="1" y="11" width="8" height="8" rx="1.5" fill="#6ec1ff"></rect><rect x="11" y="11" width="8" height="8" rx="1.5" fill="#6ec1ff"></rect></svg></div>
+  <div style="width:30px;height:30px;border-radius:9px;background:rgba(var(--ink),.18)"></div>
+  <div style="width:30px;height:30px;border-radius:9px;background:rgba(var(--ink),.18)"></div>
+  <div style="width:30px;height:30px;border-radius:9px;background:rgba(var(--ink),.18)"></div>
+  <div style="width:30px;height:30px;border-radius:9px;background:rgba(var(--ink),.28);box-shadow:0 3px 0 -1px rgba(var(--ink),.7)"></div>
+  <div style="position:absolute;right:20px;text-align:right;font-size:12px;line-height:1.3;color:rgba(var(--ink),.9)">8:42 AM<br>11/30/2026</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0b6fe8","options":["#0b6fe8","#7a4dff","#e0457b","#17a673"]},"startView":{"editor":"enum","options":["day","week","month"],"default":"month"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() { this._iv = setInterval(() => { if (this._tick) this._tick(); }, 10000); this._t0 = setTimeout(() => { if (this._tick) this._tick(); }, 800); }
+  componentWillUnmount() { clearTimeout(this._t); clearTimeout(this._t0); clearInterval(this._iv); }
+  renderVals() {
+    const THEMES = [
+      { id: 'glass', name: 'Glass', bg: 'linear-gradient(135deg,#4f6dff,#a54bd8)', card: 'rgba(30,34,66,.55)', ink: '#fff' },
+      { id: 'white', name: 'White', bg: 'linear-gradient(135deg,#dfe6ff,#f4e9ff)', card: 'rgba(255,255,255,.85)', ink: '#16182b' },
+      { id: 'black', name: 'Black', bg: 'linear-gradient(135deg,#1b1b20,#2c2c33)', card: 'rgba(10,10,12,.85)', ink: '#f5f5f7' },
+      { id: 'washi', name: 'Japanese', bg: 'linear-gradient(135deg,#e9dcc4,#f6efe2)', card: 'rgba(250,245,235,.95)', ink: '#2b231c', accent: '#b23a2b' }
+    ];
+    const themeId = (this.state && this.state.theme) || 'glass';
+    const TH = THEMES.find((t) => t.id === themeId) || THEMES[0];
+    const accent = TH.accent || (this.props.accent ?? '#0b6fe8');
+    const s = this.state || {};
+    const view = ['day', 'week', 'month'].indexOf(s.view) >= 0 ? s.view : (this.props.startView || 'month');
+    const TODAY = new Date(2026, 10, 30);
+    const LTZ = 'Asia/Seoul';
+    const pad = (n) => String(n).padStart(2, '0');
+    const key = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const fromKey = (k) => { const p = k.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+    const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const dayNum = (k) => { const p = k.split('-').map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); };
+    const addK = (k, n) => key(addDays(fromKey(k), n));
+    const sel = s.sel ? fromKey(s.sel) : TODAY;
+    const selK = key(sel), todayK = key(TODAY);
+    const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const short = (d) => DOW[d.getDay()].slice(0, 3) + ', ' + MON[d.getMonth()].slice(0, 3) + ' ' + d.getDate();
+    const toMin = (t) => { const p = String(t || '0:0').split(':').map(Number); return (p[0] || 0) * 60 + (p[1] || 0); };
+    const toHM = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+    const fmtT = (m) => { const h = Math.floor(m / 60); return ((h + 11) % 12 + 1) + ':' + pad(m % 60) + (h < 12 ? ' AM' : ' PM'); };
+
+    // ---------- calendars ----------
+    const CALS = [
+      { id: 'work', name: 'Work', color: '#6ec1ff' },
+      { id: 'personal', name: 'Personal', color: '#6fe3a0' },
+      { id: 'family', name: 'Family', color: '#c79bff' },
+      { id: 'errand', name: 'Errand', color: '#ffb86b' }
+    ];
+    const CAL = {}; CALS.forEach((c) => { CAL[c.id] = c; });
+    const hidden = s.hidden || {};
+    const COLORS = ['#ff7a7a', '#ffb86b', '#ffe066', '#6fe3a0', '#5ce1e6', '#6ec1ff', '#c79bff', '#ff8fc8'];
+    const TZS = [
+      ['Asia/Seoul', 'Seoul (KST)'], ['Asia/Tokyo', 'Tokyo'], ['Asia/Shanghai', 'Shanghai'], ['Asia/Singapore', 'Singapore'],
+      ['Australia/Sydney', 'Sydney'], ['Pacific/Fiji', 'Fiji'], ['Europe/London', 'London'], ['Europe/Paris', 'Paris'],
+      ['America/New_York', 'New York'], ['America/Chicago', 'Chicago'], ['America/Los_Angeles', 'Los Angeles'], ['UTC', 'UTC']
+    ];
+    const TZNAME = {}; TZS.forEach((t) => { TZNAME[t[0]] = t[1]; });
+
+    // ---------- time zones: wall time in a zone -> wall time in Seoul ----------
+    this._fmt = this._fmt || {};
+    const offsetMin = (tz, ms) => {
+      let f = this._fmt[tz];
+      if (!f) {
+        try { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+        catch (err) { return 540; }
+        this._fmt[tz] = f;
+      }
+      const p = {}; f.formatToParts(new Date(ms)).forEach((x) => { p[x.type] = x.value; });
+      return (Date.UTC(+p.year, +p.month - 1, +p.day, (+p.hour) % 24, +p.minute) - ms) / 60000;
+    };
+    const toUtc = (k, min, tz) => {
+      const p = k.split('-').map(Number), guess = Date.UTC(p[0], p[1] - 1, p[2], 0, min);
+      const first = guess - offsetMin(tz, guess) * 60000;
+      return guess - offsetMin(tz, first) * 60000;
+    };
+    const toLocal = (ms) => {
+      const t = new Date(ms + offsetMin(LTZ, ms) * 60000);
+      return { k: t.getUTCFullYear() + '-' + pad(t.getUTCMonth() + 1) + '-' + pad(t.getUTCDate()), m: t.getUTCHours() * 60 + t.getUTCMinutes() };
+    };
+
+    // ---------- events ----------
+    const RAW = [
+      ['2026-10-28', 840, 'Dentist appointment', 'personal'], ['2026-10-28', -1, 'Dinner with friends', 'personal'],
+      ['2026-10-29', -1, 'Shopping trip', 'family'], ['2026-10-29', -1, 'Bank errand', 'errand'], ['2026-10-29', -1, 'Mail a package', 'family'],
+      ['2026-10-30', -1, 'Family gathering', 'family'], ['2026-10-31', -1, 'Relax', 'personal'],
+      ['2026-11-01', -1, 'Brunch with family', 'family'], ['2026-11-01', -1, 'Plan the week', 'work'],
+      ['2026-11-02', -1, 'Client meeting', 'work'],
+      ['2026-11-03', -1, 'Visit the post office', 'errand'], ['2026-11-03', -1, 'Pack boxes', 'family'], ['2026-11-03', -1, 'Finish report', 'work'],
+      ['2026-11-04', 480, 'Pick up documents', 'errand'], ['2026-11-04', 840, 'Checkup · Follow-up visit', 'personal'], ['2026-11-04', -1, 'Buy a gift', 'personal'],
+      ['2026-11-05', -1, 'Drop off parcel', 'family'], ['2026-11-05', -1, 'Print photos', 'errand'], ['2026-11-05', 1140, 'Evening class', 'family'],
+      ['2026-11-06', 720, 'Project kickoff meeting', 'work'], ['2026-11-06', -1, 'Pick up new glasses', 'personal'],
+      ['2026-11-07', 900, 'Walk in the park', 'personal'], ['2026-11-07', 1080, 'Dinner downtown', 'personal'],
+      ['2026-11-08', -1, 'Visit relatives', 'family'], ['2026-11-08', -1, 'Return library books', 'errand'],
+      ['2026-11-09', -1, 'New project starts', 'work'], ['2026-11-09', -1, 'Start language course', 'personal'],
+      ['2026-11-10', 900, 'Work session (till 9 PM)', 'work'], ['2026-11-11', -1, 'Regular work day', 'work'],
+      ['2026-11-12', -1, 'Reunion dinner', 'personal'], ['2026-11-13', 720, 'Work (till 7 PM)', 'work'],
+      ['2026-11-14', 610, 'Team workshop', 'work'], ['2026-11-15', -1, 'Family lunch', 'family'],
+      ['2026-11-16', -1, 'Vendor meeting', 'work'], ['2026-11-17', 1110, 'Coffee with a colleague', 'personal'],
+      ['2026-11-18', -1, 'Regular work day', 'work'], ['2026-11-19', 1020, 'Community event', 'family'],
+      ['2026-11-20', -1, 'Planning meeting', 'work'], ['2026-11-20', -1, 'Send invoice', 'work'], ['2026-11-20', -1, 'Start journaling', 'personal'], ['2026-11-20', -1, 'Update profile', 'personal'],
+      ['2026-11-21', 600, 'Work (till 4 PM)', 'work'], ['2026-11-21', 1080, 'Dinner with neighbours', 'personal'],
+      ['2026-11-22', -1, 'Clothes shopping', 'errand'],
+      ['2026-11-23', -1, 'Pick up tailoring', 'errand'], ['2026-11-23', -1, 'Quarterly review, part 1', 'work'],
+      ['2026-11-24', -1, 'Quarterly review, part 2', 'work'],
+      ['2026-11-25', -1, 'Annual planning', 'work'], ['2026-11-25', -1, 'Shop for presents', 'family'],
+      ['2026-11-26', -1, 'Family dinner', 'family'], ['2026-11-26', -1, 'Budget review', 'work'],
+      ['2026-11-27', -1, 'Budget review', 'work'],
+      ['2026-11-28', -1, 'Online course', 'personal'], ['2026-11-28', -1, 'Set up new laptop', 'personal'],
+      ['2026-11-29', -1, 'Finish video project', 'personal'], ['2026-11-30', -1, 'Month-end wrap-up', 'work']
+    ];
+    const NOREP = { freq: 'none', interval: 1, unit: 'week', days: [], end: 'never', until: '', count: 10 };
+    const seed = () => RAW.map((r, i) => ({
+      id: 'r' + i, title: r[2], cal: r[3], color: '', allDay: r[1] < 0,
+      sd: r[0], sm: r[1] < 0 ? 540 : r[1], ed: r[0], em: r[1] < 0 ? 600 : Math.min(r[1] + 60, 1439),
+      tzS: LTZ, tzE: LTZ, loc: '', desc: '', files: [], rep: NOREP, ex: [],
+      vis: 'default', busy: 'busy', rem: r[1] < 0 ? [] : [{ n: 10, unit: 'minutes' }]
+    }));
+    const events = s.events || seed();
+
+    // Where an event sits on Seoul's calendar (all-day events ignore time zones).
+    const span = (ev) => {
+      if (ev.allDay) return { sk: ev.sd, sm: 0, ek: ev.ed < ev.sd ? ev.sd : ev.ed, em: 1440 };
+      const a = toLocal(toUtc(ev.sd, ev.sm, ev.tzS || LTZ)), b = toLocal(toUtc(ev.ed, ev.em, ev.tzE || LTZ));
+      return { sk: a.k, sm: a.m, ek: b.k, em: b.m };
+    };
+    const lastDay = (L) => (L.em === 0 && L.ek > L.sk ? addK(L.ek, -1) : L.ek);
+    const repOf = (ev) => {
+      const r = ev.rep || NOREP;
+      if (r.freq === 'none') return null;
+      if (r.freq === 'custom') return { unit: r.unit, interval: Math.max(1, +r.interval || 1), days: r.unit === 'week' ? (r.days || []) : [], end: r.end, until: r.until, count: +r.count || 1 };
+      return { unit: { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }[r.freq], interval: 1, days: [], end: r.end, until: r.until, count: +r.count || 1 };
+    };
+    // Is k the start of an occurrence of a series whose first start is sk?
+    const isStart = (sk, k, R) => {
+      if (k === sk) return true;
+      if (!R || k < sk) return false;
+      const a = fromKey(sk), b = fromKey(k), dd = dayNum(k) - dayNum(sk);
+      let ok = false, idx = 0;
+      if (R.unit === 'day') { ok = dd % R.interval === 0; idx = dd / R.interval; }
+      else if (R.unit === 'week') {
+        const wk = Math.floor((dayNum(k) - b.getDay() - (dayNum(sk) - a.getDay())) / 7);
+        const days = R.days.length ? R.days : [a.getDay()];
+        ok = wk % R.interval === 0 && days.indexOf(b.getDay()) >= 0;
+        idx = (wk / R.interval) * days.length + days.filter((x) => x < b.getDay()).length;
+      } else if (R.unit === 'month') {
+        const md = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+        ok = b.getDate() === a.getDate() && md % R.interval === 0; idx = md / R.interval;
+      } else if (R.unit === 'year') {
+        const yd = b.getFullYear() - a.getFullYear();
+        ok = b.getMonth() === a.getMonth() && b.getDate() === a.getDate() && yd % R.interval === 0; idx = yd / R.interval;
+      }
+      if (!ok) return false;
+      if (R.end === 'on' && R.until && k > R.until) return false;
+      if (R.end === 'after' && idx >= R.count) return false;
+      return true;
+    };
+    const info = events.map((ev) => {
+      const L = span(ev), last = lastDay(L);
+      return { ev, L, len: Math.min(60, Math.max(1, dayNum(last) - dayNum(L.sk) + 1)), R: repOf(ev) };
+    });
+    // Every piece of every event on day k, all-day first, then by start time.
+    const occMemo = {};
+    const occOn = (k) => {
+      if (occMemo[k]) return occMemo[k];
+      const out = [];
+      info.forEach((it) => {
+        if (hidden[it.ev.cal]) return;
+        for (let o = 0; o < it.len; o++) {
+          const start = addK(k, -o);
+          if ((it.ev.ex || []).indexOf(start) >= 0) continue;
+          if (isStart(it.L.sk, start, it.R)) { out.push({ it, occ: start, o: o, first: o === 0, last: o === it.len - 1 }); break; }
+        }
+      });
+      const rank = (x) => (x.it.ev.allDay || x.it.len > 1 ? -1 : x.first ? x.it.L.sm : 0);
+      occMemo[k] = out.sort((a, b) => rank(a) - rank(b));
+      return occMemo[k];
+    };
+    const label = (x) => {
+      const ev = x.it.ev, L = x.it.L;
+      if (ev.allDay) return x.it.len > 1 ? 'Day ' + (x.o + 1) + ' of ' + x.it.len : 'All day';
+      if (x.first && x.last) return fmtT(L.sm) + ' – ' + fmtT(L.em);
+      if (x.first) return fmtT(L.sm) + ' →';
+      if (x.last) return '→ ' + fmtT(L.em);
+      return 'All day';
+    };
+    const openEdit = (ev, occ) => () => this.setState({ form: formFrom(ev), editId: ev.id, occ: occ, calsOpen: false, peek: null });
+    const openPeek = (ev, occ) => (e) => {
+      // Remember where the clicked event sits inside the widget, so the summary opens beside it.
+      const W = this._w, t = e && e.currentTarget;
+      let pos = null;
+      if (W && t && t.getBoundingClientRect) {
+        const r = W.getBoundingClientRect(), k = (r.width / W.offsetWidth) || 1, b = t.getBoundingClientRect();
+        pos = { l: (b.left - r.left) / k - W.clientLeft, t: (b.top - r.top) / k - W.clientTop, r: (b.right - r.left) / k - W.clientLeft, b: (b.bottom - r.top) / k - W.clientTop, W: W.clientWidth, H: W.clientHeight };
+      }
+      this.setState({ peek: { id: ev.id, occ: occ, confirm: false, pos: pos }, calsOpen: false, themeOpen: false });
+    };
+    const deco = (x, i) => {
+      const ev = x.it.ev, color = ev.color || (CAL[ev.cal] || CALS[1]).color;
+      const bar = ev.allDay || x.it.len > 1, free = ev.busy === 'free';
+      return {
+        title: ev.title || '(No title)', label: label(x), color, catName: (CAL[ev.cal] || CALS[1]).name,
+        delay: (i * 60) + 'ms', open: openPeek(ev, x.occ), rec: !!x.it.R, loc: ev.loc || '',
+        priv: ev.vis === 'private', hasLoc: !!ev.loc,
+        aria: (ev.title || 'No title') + ', ' + label(x) + ' — edit',
+        chipStyle: 'display:flex;align-items:center;gap:5px;width:100%;min-width:0;height:19px;padding:0 6px;border-radius:6px;cursor:pointer;font-size:11.5px;line-height:1;text-align:left;' +
+          (bar ? 'background:' + color + ';color:#15183a;font-weight:600;border:0;' : 'background:transparent;color:var(--fg);border:' + (free ? '1px dashed rgba(var(--ink),.4)' : '0') + ';'),
+        dotStyle: 'width:6px;height:6px;border-radius:3px;flex:none;background:' + (bar ? '#15183a' : color) + ';' + (bar ? 'display:none;' : ''),
+        rowStyle: 'display:flex;gap:14px;align-items:center;width:100%;padding:13px 16px;border-radius:18px;cursor:pointer;text-align:left;color:var(--fg);background:rgba(var(--ink),.13);animation-delay:' + (i * 60) + 'ms;border:' + (free ? '1px dashed rgba(var(--ink),.4)' : '1px solid transparent') + ';',
+        weekStyle: 'width:100%;padding:8px 10px;border-radius:12px;cursor:pointer;text-align:left;color:' + (bar ? '#15183a' : 'var(--fg)') + ';background:' + (bar ? color : 'rgba(var(--ink),.12)') + ';border:' + (free && !bar ? '1px dashed rgba(var(--ink),.4)' : '0') + ';animation-delay:' + (i * 60) + 'ms;'
+      };
+    };
+    const pickDay = (d) => () => this.setState({ sel: key(d), view: 'day' });
+
+    // ---------- the event editor ----------
+    const formFrom = (ev) => ({
+      title: ev.title, cal: ev.cal, color: ev.color || '', allDay: !!ev.allDay,
+      sd: ev.sd, st: toHM(ev.sm), ed: ev.ed, et: toHM(ev.em), tzS: ev.tzS || LTZ, tzE: ev.tzE || LTZ,
+      loc: ev.loc || '', desc: ev.desc || '', files: (ev.files || []).slice(),
+      rep: Object.assign({}, NOREP, ev.rep || {}, { days: ((ev.rep && ev.rep.days) || []).slice() }),
+      vis: ev.vis || 'default', busy: ev.busy || 'busy',
+      rem: (ev.rem || []).map((r) => Object.assign({}, r)), err: ''
+    });
+    // ---------- notifications ----------
+    const DEFREM = [{ n: 10, unit: 'minutes' }];
+    const calDef = (id) => (((this.state && this.state.calDefaults) || {})[id] || DEFREM).map((r) => Object.assign({}, r));
+    const UNITMS = { minutes: 60000, hours: 3600000, days: 86400000, weeks: 604800000 };
+    // The mockup's "today" is fixed, so reminders use today's date with your real time of day.
+    const nowMs = () => { const real = Date.now(); return toUtc(todayK, toLocal(real).m, LTZ) + (real % 60000); };
+    const occStart = (it, k) => (it.ev.allDay ? toUtc(k, 540, LTZ) : toUtc(k, it.L.sm, LTZ));
+    const fireText = (start) => {
+      const mins = Math.round((start - nowMs()) / 60000);
+      const at = toLocal(start), when = at.k === todayK ? fmtT(at.m) : short(fromKey(at.k)) + ', ' + fmtT(at.m);
+      if (mins <= 0) return (mins > -2 ? 'Now' : 'Started ' + (-mins) + ' min ago') + ' · ' + when;
+      if (mins < 60) return 'In ' + mins + ' min · ' + when;
+      if (mins < 1440) return 'In ' + Math.round(mins / 60) + ' h · ' + when;
+      return 'In ' + Math.round(mins / 1440) + ' days · ' + when;
+    };
+    this._tick = () => {
+      const st = this.state || {}, now = nowMs(), from = this._lastTick == null ? now - 60000 : this._lastTick;
+      this._lastTick = now;
+      this._fired = this._fired || {};
+      const fresh = [];
+      const push = (it, k, start, tag) => {
+        const id = it.ev.id + '|' + k + '|' + tag;
+        if (this._fired[id]) return;
+        this._fired[id] = true;
+        fresh.push({ key: id, evId: it.ev.id, occ: k, start: start });
+      };
+      info.forEach((it) => {
+        const rems = it.ev.rem || [];
+        if (!rems.length || hidden[it.ev.cal]) return;
+        const maxLead = Math.max.apply(null, rems.map((r) => (+r.n || 0) * (UNITMS[r.unit] || 60000)));
+        const days = Math.min(60, Math.ceil(maxLead / 86400000) + 1);
+        for (let d = -1; d <= days; d++) {
+          const k = addK(todayK, d);
+          if ((it.ev.ex || []).indexOf(k) >= 0 || !isStart(it.L.sk, k, it.R)) continue;
+          const start = occStart(it, k);
+          rems.forEach((r, i) => { const at = start - (+r.n || 0) * (UNITMS[r.unit] || 60000); if (at > from && at <= now) push(it, k, start, 'r' + i + '@' + at); });
+        }
+      });
+      const due = (st.snoozes || []).filter((z) => z.at <= now), left = (st.snoozes || []).filter((z) => z.at > now);
+      due.forEach((z) => { const it = info.find((x) => x.ev.id === z.evId); if (it) push(it, z.occ, z.start, 'snz@' + z.at); });
+      if (fresh.length || due.length) this.setState({ alerts: (st.alerts || []).concat(fresh).slice(-4), snoozes: left });
+      else if ((st.alerts || []).length) this.setState({ clock: now });
+    };
+    const dropAlert = (keyId) => this.setState({ alerts: ((this.state && this.state.alerts) || []).filter((a) => a.key !== keyId) });
+    const alerts = (s.alerts || []).map((a) => {
+      const it = info.find((x) => x.ev.id === a.evId), ev = it && it.ev, c = ev ? (ev.color || (CAL[ev.cal] || CALS[1]).color) : (a.color || accent);
+      return {
+        title: a.test ? 'Test notification' : (ev ? ev.title || '(No title)' : 'Event'), when: a.test ? 'This is how your reminders will pop up.' : fireText(a.start),
+        loc: ev ? ev.loc || '' : '', color: c, canOpen: !!ev && !a.test, closeAria: 'Dismiss notification',
+        dismiss: () => dropAlert(a.key),
+        open: () => this.setState({ alerts: ((this.state && this.state.alerts) || []).filter((x) => x.key !== a.key), collapsed: false, peek: { id: a.evId, occ: a.occ, confirm: false }, sel: a.occ }),
+        snooze: () => {
+          const st = this.state || {};
+          this.setState({ alerts: (st.alerts || []).filter((x) => x.key !== a.key), snoozes: a.test ? (st.snoozes || []) : (st.snoozes || []).concat([{ at: nowMs() + 300000, evId: a.evId, occ: a.occ, start: a.start }]) });
+          if (a.test) toast('Test snoozed');
+        }
+      };
+    });
+
+    // ---------- default notifications per calendar ----------
+    const calSet = s.calSet || '';
+    const setCalDef = (id, list) => { const d = Object.assign({}, (this.state && this.state.calDefaults) || {}); d[id] = list; this.setState({ calDefaults: d }); };
+    let cset = {};
+    if (calSet && CAL[calSet]) {
+      const c = CAL[calSet], list = calDef(calSet);
+      cset = {
+        name: c.name, color: c.color, none: list.length === 0,
+        rows: list.map((r, i) => ({
+          id: 'cdef-' + i, n: r.n, label: r.unit, aria: 'Remove default notification ' + (i + 1),
+          open: s.cdd === i, exp: s.cdd === i ? 'true' : 'false',
+          toggle: () => this.setState({ cdd: (this.state && this.state.cdd) === i ? -1 : i }),
+          setN: (e) => setCalDef(calSet, calDef(calSet).map((x, j) => (j === i ? Object.assign({}, x, { n: e.target.value }) : x))),
+          remove: () => setCalDef(calSet, calDef(calSet).filter((_, j) => j !== i)),
+          opts: ['minutes', 'hours', 'days', 'weeks'].map((u) => ({
+            name: u, on: u === r.unit ? 'true' : 'false',
+            style: 'display:flex;align-items:center;width:100%;min-height:32px;flex:none;padding:0 10px;border:0;border-radius:8px;cursor:pointer;text-align:left;font-size:14px;color:var(--fg);background:' + (u === r.unit ? 'rgba(var(--ink),.18)' : 'transparent') + ';',
+            pick: () => { setCalDef(calSet, calDef(calSet).map((x, j) => (j === i ? Object.assign({}, x, { unit: u }) : x))); this.setState({ cdd: -1 }); }
+          }))
+        })),
+        add: () => setCalDef(calSet, calDef(calSet).concat([{ n: 1, unit: 'hours' }])),
+        test: () => { const st = this.state || {}; this.setState({ alerts: (st.alerts || []).concat([{ key: 'test' + Date.now(), test: true, color: c.color }]).slice(-4) }); }
+      };
+    }
+    const remText = (list) => (list.length ? list.map((r) => r.n + ' ' + ({ minutes: 'min', hours: 'h', days: 'd', weeks: 'wk' }[r.unit] || r.unit)).join(', ') : 'Off');
+
+    const newForm = (k, startMin) => formFrom({
+      title: '', cal: 'personal', allDay: false, sd: k, sm: startMin, ed: k, em: Math.min(startMin + 60, 1439),
+      tzS: LTZ, tzE: LTZ, rep: NOREP, rem: calDef('personal'), busy: 'busy', vis: 'default'
+    });
+    const openNew = (k) => () => this.setState({ form: newForm(k || selK, 540), editId: null, occ: null, calsOpen: false });
+    const f = s.form;
+    const setForm = (patch) => this.setState({ form: Object.assign({}, this.state.form, patch) });
+    const setRep = (patch) => setForm({ rep: Object.assign({}, this.state.form.rep, patch) });
+    const fv = (name) => (e) => {
+      const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+      const patch = {}; patch[name] = v;
+      const cur = this.state.form;
+      // Moving the start date or time moves the end with it, keeping the length.
+      if (name === 'sd' && cur.ed && v) { patch.ed = addK(cur.ed, dayNum(v) - dayNum(cur.sd)); }
+      if (name === 'st' && v) { const len = toMin(cur.et) - toMin(cur.st); if (cur.sd === cur.ed && len > 0) patch.et = toHM(Math.min(1439, toMin(v) + len)); }
+      setForm(patch);
+    };
+    const closeForm = () => this.setState({ form: null, editId: null, occ: null, dd: '' });
+    const toast = (msg) => { clearTimeout(this._t); this.setState({ toast: msg }); this._t = setTimeout(() => this.setState({ toast: '' }), 2800); };
+    const saveForm = () => {
+      const F = this.state.form;
+      const ev = {
+        title: (F.title || '').trim() || '(No title)', cal: F.cal, color: F.color, allDay: !!F.allDay,
+        sd: F.sd, sm: toMin(F.st), ed: F.ed || F.sd, em: toMin(F.et), tzS: F.tzS, tzE: F.allDay ? F.tzS : F.tzE,
+        loc: F.loc.trim(), desc: F.desc, files: F.files, rep: F.rep, vis: F.vis, busy: F.busy,
+        rem: F.rem.filter((r) => +r.n >= 0).map((r) => ({ n: +r.n, unit: r.unit }))
+      };
+      if (!ev.sd) { setForm({ err: 'Pick a start date.' }); return; }
+      const bad = ev.allDay ? ev.ed < ev.sd : toUtc(ev.ed, ev.em, ev.tzE) <= toUtc(ev.sd, ev.sm, ev.tzS);
+      if (bad) { setForm({ err: 'The end is before the start. Check the dates, times and time zones.' }); return; }
+      const list = this.state.events || seed();
+      const id = this.state.editId;
+      const next = id ? list.map((x) => (x.id === id ? Object.assign({}, x, ev) : x)) : list.concat([Object.assign({ id: 'e' + Date.now(), ex: [] }, ev)]);
+      this.setState({ events: next, form: null, editId: null, occ: null, sel: ev.sd });
+      toast((id ? 'Saved “' : 'Added “') + ev.title + '”');
+    };
+    const removeEv = (whole, fromPeek) => () => {
+      const st = this.state, id = fromPeek ? st.peek.id : st.editId, occ = fromPeek ? st.peek.occ : st.occ, list = st.events || seed();
+      const next = whole ? list.filter((x) => x.id !== id)
+        : list.map((x) => (x.id === id ? Object.assign({}, x, { ex: (x.ex || []).concat([occ]) }) : x));
+      this.setState({ events: next, form: null, editId: null, occ: null, peek: null });
+      toast(whole ? 'Event deleted' : 'This occurrence deleted');
+    };
+    const duplicate = () => {
+      const F = this.state.form;
+      this.setState({ form: Object.assign({}, F, { title: F.title + ' (copy)', err: '' }), editId: null, occ: null });
+      toast('Copy ready: change anything, then Save');
+    };
+    const editing = !!(f && s.editId);
+    const editRec = editing && f.rep.freq !== 'none';
+    const formView = f ? {
+      heading: editing ? 'Edit event' : 'New event',
+      title: f.title, cal: f.cal, allDay: f.allDay, timed: !f.allDay,
+      sd: f.sd, st: f.st, ed: f.ed, et: f.et, tzS: f.tzS, tzE: f.tzE,
+      loc: f.loc, desc: f.desc, vis: f.vis, busy: f.busy, err: f.err, hasErr: !!f.err,
+      freq: f.rep.freq, repeats: f.rep.freq !== 'none', custom: f.rep.freq === 'custom',
+      interval: f.rep.interval, unit: f.rep.unit, weekly: f.rep.freq === 'custom' && f.rep.unit === 'week',
+      end: f.rep.end, endOn: f.rep.end === 'on', endAfter: f.rep.end === 'after', until: f.rep.until, count: f.rep.count,
+      tzNote: !f.allDay && (f.tzS !== LTZ || f.tzE !== LTZ) ? (() => {
+        const a = toLocal(toUtc(f.sd, toMin(f.st), f.tzS)), b = toLocal(toUtc(f.ed || f.sd, toMin(f.et), f.tzE));
+        return 'In Seoul time: ' + short(fromKey(a.k)) + ' ' + fmtT(a.m) + ' – ' + (b.k !== a.k ? short(fromKey(b.k)) + ' ' : '') + fmtT(b.m);
+      })() : '',
+      calOpts: CALS.map((c) => ({ id: c.id, name: c.name })),
+      tzOpts: TZS.map((t) => ({ id: t[0], name: t[1] })),
+      swatches: [{ c: '', name: 'Calendar colour' }].concat(COLORS.map((c, i) => ({ c, name: 'Colour ' + (i + 1) }))).map((sw) => ({
+        name: sw.name, on: f.color === sw.c ? 'true' : 'false', pick: () => setForm({ color: sw.c }),
+        style: 'width:28px;height:28px;border-radius:14px;cursor:pointer;padding:0;background:' + (sw.c || (CAL[f.cal] || CALS[1]).color) + ';border:' + (f.color === sw.c ? '3px solid var(--fg)' : '2px solid rgba(var(--ink),.2)') + ';' + (sw.c ? '' : 'box-shadow:inset 0 0 0 4px var(--panel);')
+      })),
+      dayBtns: ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((l, i) => {
+        const on = (f.rep.days || []).indexOf(i) >= 0;
+        return {
+          l, aria: DOW[i], on: on ? 'true' : 'false',
+          pick: () => { const d = (this.state.form.rep.days || []).slice(); const j = d.indexOf(i); if (j >= 0) d.splice(j, 1); else d.push(i); setRep({ days: d.sort() }); },
+          style: 'width:34px;height:34px;border-radius:17px;cursor:pointer;font-size:12px;font-weight:700;border:1px solid rgba(var(--ink),.3);color:' + (on ? '#fff' : 'var(--fg)') + ';background:' + (on ? accent : 'transparent') + ';'
+        };
+      }),
+      files: f.files.map((name, i) => ({ name, remove: () => setForm({ files: this.state.form.files.filter((_, j) => j !== i) }), aria: 'Remove attachment ' + name })),
+      hasFiles: f.files.length > 0,
+      rems: f.rem.map((r, i) => ({
+        n: r.n, unit: r.unit, id: 'rem-' + i, aria: 'Remove notification ' + (i + 1),
+        setN: (e) => setForm({ remTouched: true, rem: this.state.form.rem.map((x, j) => (j === i ? Object.assign({}, x, { n: e.target.value }) : x)) }),
+        setU: (e) => setForm({ remTouched: true, rem: this.state.form.rem.map((x, j) => (j === i ? Object.assign({}, x, { unit: e.target.value }) : x)) }),
+        remove: () => setForm({ remTouched: true, rem: this.state.form.rem.filter((_, j) => j !== i) })
+      })),
+      noRems: f.rem.length === 0
+    } : {};
+    // Themed dropdowns (native selects can't match the glass look).
+    const ddOpen = s.dd || '';
+    const optStyle = (on) => 'display:flex;align-items:center;gap:8px;width:100%;min-height:34px;flex:none;padding:0 10px;border:0;border-radius:8px;cursor:pointer;text-align:left;font-size:14px;white-space:nowrap;color:var(--fg);background:' + (on ? 'rgba(var(--ink),.18)' : 'transparent') + ';font-weight:' + (on ? 600 : 400) + ';';
+    const dot = (c) => 'width:8px;height:8px;border-radius:4px;flex:none;background:' + c + ';';
+    const openAt = (id, e, estH, extra) => {
+      if ((this.state && this.state.dd) === id) { this.setState({ dd: '' }); return; }
+      const L = this._layer, b = e.currentTarget.getBoundingClientRect();
+      let pos = { left: 0, top: 0, width: 170 };
+      if (L) {
+        const r = L.getBoundingClientRect(), k = (r.width / L.offsetWidth) || 1;
+        const below = (b.bottom - r.top) / k + 6, above = (b.top - r.top) / k - 6 - estH;
+        const roomBelow = L.offsetHeight - below, useAbove = roomBelow < estH && above >= 0;
+        pos = { left: (b.left - r.left) / k, top: useAbove ? above : below, width: b.width / k };
+      }
+      this.setState(Object.assign({ dd: id, ddPos: pos }, extra || {}));
+    };
+    const mkDD = (id, value, opts, onPick) => {
+      const cur = opts.find((o) => o.v === value) || opts[0];
+      return {
+        label: cur.n, open: ddOpen === id, exp: ddOpen === id ? 'true' : 'false', hasDot: !!cur.c, dotStyle: dot(cur.c || 'transparent'),
+        toggle: (e) => openAt(id, e, Math.min(260, opts.length * 36 + 12)),
+        ariaName: id,
+        opts: opts.map((o) => ({ name: o.n, on: o.v === value ? 'true' : 'false', hasDot: !!o.c, dotStyle: dot(o.c || 'transparent'), style: optStyle(o.v === value), pick: () => { onPick(o.v); this.setState({ dd: '' }); } }))
+      };
+    };
+    const O = (pairs) => pairs.map((p) => ({ v: p[0], n: p[1] }));
+    const UNITS = O([['minutes', 'minutes'], ['hours', 'hours'], ['days', 'days'], ['weeks', 'weeks']]);
+    const dd = f ? {
+      cal: mkDD('cal', f.cal, CALS.map((c) => ({ v: c.id, n: c.name, c: c.color })), (v) => setForm(!this.state.editId && !this.state.form.remTouched ? { cal: v, rem: calDef(v) } : { cal: v })),
+      tzS: mkDD('tzS', f.tzS, O(TZS), (v) => setForm({ tzS: v })),
+      tzE: mkDD('tzE', f.tzE, O(TZS), (v) => setForm({ tzE: v })),
+      freq: mkDD('freq', f.rep.freq, O([['none', 'Does not repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['custom', 'Custom…']]), (v) => setRep({ freq: v })),
+      unit: mkDD('unit', f.rep.unit, O([['day', 'day(s)'], ['week', 'week(s)'], ['month', 'month(s)'], ['year', 'year(s)']]), (v) => setRep({ unit: v })),
+      end: mkDD('end', f.rep.end, O([['never', 'Never'], ['on', 'On date'], ['after', 'After']]), (v) => setRep({ end: v })),
+      vis: mkDD('vis', f.vis, O([['default', 'Default'], ['public', 'Public'], ['private', 'Private']]), (v) => setForm({ vis: v })),
+      busy: mkDD('busy', f.busy, O([['busy', 'Busy'], ['free', 'Free']]), (v) => setForm({ busy: v }))
+    } : {};
+    if (f) {
+      const times = (cur, from) => {
+        const list = [];
+        for (let m = 0; m < 1440; m += 15) list.push(m);
+        const cm = toMin(cur); if (list.indexOf(cm) < 0) { list.push(cm); list.sort((a, b) => a - b); }
+        return list.map((m) => {
+          let n = fmtT(m);
+          if (from != null && m > from) { const d = m - from; n += '  (' + (d < 60 ? d + ' min' : (d % 60 ? (d / 60).toFixed(1) : d / 60) + ' hr') + ')'; }
+          return { v: toHM(m), n };
+        });
+      };
+      const sameDay = f.sd === f.ed && f.tzS === f.tzE;
+      dd.st = mkDD('st', f.st, times(f.st), (v) => {
+        const cur = this.state.form, patch = { st: v }, len = toMin(cur.et) - toMin(cur.st);
+        if (cur.sd === cur.ed && len > 0) patch.et = toHM(Math.min(1439, toMin(v) + len));
+        setForm(patch);
+      });
+      dd.et = mkDD('et', f.et, times(f.et, sameDay ? toMin(f.st) : null), (v) => setForm({ et: v }));
+    }
+    const longDate = (k) => { if (!k) return 'Pick a date'; const d = fromKey(k); return DOW[d.getDay()].slice(0, 3) + ', ' + MON[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + ', ' + d.getFullYear(); };
+    const dpFor = (id, value, onPick, clearable) => ({
+      label: longDate(value), exp: ddOpen === 'dp-' + id ? 'true' : 'false',
+      toggle: (e) => openAt('dp-' + id, e, 330, { dpMonth: (value || selK).slice(0, 8) + '01', dpId: id }),
+      value, onPick, clearable
+    });
+    const dp = f ? {
+      sd: dpFor('sd', f.sd, (v) => { const cur = this.state.form; setForm({ sd: v, ed: cur.ed ? addK(cur.ed, dayNum(v) - dayNum(cur.sd)) : v }); }),
+      ed: dpFor('ed', f.ed, (v) => setForm({ ed: v })),
+      until: dpFor('until', f.rep.until, (v) => setRep({ until: v }), true)
+    } : {};
+    let dpv = { open: false };
+    if (f && ddOpen.indexOf('dp-') === 0 && dp[s.dpId]) {
+      const P = dp[s.dpId], p = s.ddPos || { left: 0, top: 0 };
+      const m0 = fromKey(s.dpMonth || selK.slice(0, 8) + '01'), gs = addDays(m0, -m0.getDay());
+      const rowsN = Math.ceil((m0.getDay() + new Date(m0.getFullYear(), m0.getMonth() + 1, 0).getDate()) / 7);
+      const pick = (v) => { P.onPick(v); this.setState({ dd: '' }); };
+      const days = [];
+      for (let i = 0; i < rowsN * 7; i++) {
+        const d = addDays(gs, i), k = key(d), inM = d.getMonth() === m0.getMonth(), on = k === P.value, isT = k === todayK;
+        days.push({
+          n: d.getDate(), aria: longDate(k), on: on ? 'true' : 'false', pick: () => pick(k),
+          style: 'width:34px;height:34px;margin:0 auto;border-radius:17px;cursor:pointer;font-size:13px;font-weight:' + (on || isT ? 700 : 500) + ';color:' + (on ? '#fff' : 'var(--fg)') + ';opacity:' + (inM ? 1 : 0.4) + ';background:' + (on ? accent : 'transparent') + ';border:' + (isT && !on ? '1.5px solid ' + accent : '0') + ';'
+        });
+      }
+      const shiftM = (n) => () => this.setState({ dpMonth: key(new Date(m0.getFullYear(), m0.getMonth() + n, 1)) });
+      dpv = {
+        open: true, title: MON[m0.getMonth()] + ' ' + m0.getFullYear(), days, prev: shiftM(-1), next: shiftM(1),
+        today: () => pick(todayK), hasClear: !!P.clearable, clear: () => pick(''),
+        style: 'position:absolute;z-index:60;left:' + p.left + 'px;top:' + p.top + 'px;width:280px;box-sizing:border-box;padding:10px;border-radius:14px;color:var(--fg);background:var(--menu);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(var(--ink),.22);box-shadow:0 14px 34px rgba(5,8,30,.45);'
+      };
+    }
+    if (!this._menuRef) this._menuRef = (el) => {
+      if (el) setTimeout(() => { const o = el.querySelector('[aria-selected="true"]'); if (o) el.scrollTop = o.offsetTop - el.clientHeight / 2 + o.offsetHeight / 2; }, 0);
+    };
+    if (f) formView.rems.forEach((r, i) => {
+      r.dd = mkDD('rem' + i, f.rem[i].unit, UNITS, (v) => setForm({ remTouched: true, rem: this.state.form.rem.map((x, j) => (j === i ? Object.assign({}, x, { unit: v }) : x)) }));
+    });
+    // The open menu is drawn once, above the editor, so it can spill past it without stretching it.
+    let menu = { open: false };
+    if (f && ddOpen) {
+      const all = Object.keys(dd).map((k) => dd[k]).concat(formView.rems.map((r) => r.dd)).filter((x) => x && x.opts);
+      const cur = all.find((x) => x.open);
+      const p = s.ddPos || { left: 0, top: 0, width: 170 };
+      if (cur) menu = {
+        open: true, label: 'Options', opts: cur.opts,
+        style: 'position:absolute;z-index:60;left:' + p.left + 'px;top:' + p.top + 'px;min-width:' + Math.max(p.width, 170) + 'px;max-height:260px;overflow:auto;box-sizing:border-box;padding:6px;border-radius:12px;background:var(--menu);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(var(--ink),.22);box-shadow:0 14px 34px rgba(5,8,30,.5);display:flex;flex-direction:column;gap:2px;'
+      };
+    }
+    if (!this._setLayer) this._setLayer = (el) => { this._layer = el; };
+
+    // ---------- event summary ----------
+    let peek = null;
+    if (s.peek) {
+      const it = info.find((x) => x.ev.id === s.peek.id);
+      if (it) {
+        const ev = it.ev, L = it.L, occ = s.peek.occ || L.sk, off = dayNum(occ) - dayNum(L.sk);
+        const sK = occ, eK = addK(lastDay(L), off);
+        const long = (k) => { const d = fromKey(k); return DOW[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate(); };
+        const sh = (k) => { const d = fromKey(k); return MON[d.getMonth()].slice(0, 3) + ' ' + d.getDate(); };
+        const when = ev.allDay ? (it.len > 1 ? sh(sK) + ' – ' + sh(eK) : long(sK))
+          : (it.len > 1 || L.ek !== L.sk ? sh(sK) + ', ' + fmtT(L.sm) + ' – ' + sh(addK(L.ek, off)) + ', ' + fmtT(L.em) : long(sK) + ' · ' + fmtT(L.sm) + ' – ' + fmtT(L.em));
+        const R = it.R, r = ev.rep || NOREP, a = fromKey(L.sk);
+        const UN = { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'], year: ['year', 'years'] };
+        let repeat = '';
+        if (R) {
+          const days = (R.days.length ? R.days : [a.getDay()]).map((d) => DOW[d].slice(0, 3)).join(', ');
+          const base = R.interval > 1 ? 'Every ' + R.interval + ' ' + UN[R.unit][1] : { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }[R.unit];
+          repeat = base + (R.unit === 'week' ? ' on ' + days : R.unit === 'month' ? ' on day ' + a.getDate() : R.unit === 'year' ? ' on ' + sh(L.sk) : '')
+            + (r.end === 'on' && r.until ? ', until ' + sh(r.until) : r.end === 'after' ? ', ' + r.count + ' times' : '');
+        }
+        const tzLine = !ev.allDay && (ev.tzS !== LTZ || ev.tzE !== LTZ)
+          ? 'Entered as ' + toHM(ev.sm) + ' ' + (TZNAME[ev.tzS] || ev.tzS) + ' – ' + toHM(ev.em) + ' ' + (TZNAME[ev.tzE] || ev.tzE) + '; shown in Seoul time' : '';
+        const rems = (ev.rem || []).map((x) => x.n + ' ' + (+x.n === 1 ? x.unit.replace(/s$/, '') : x.unit) + ' before').join(', ');
+        peek = {
+          title: ev.title || '(No title)', color: ev.color || (CAL[ev.cal] || CALS[1]).color, when, tzLine, repeat,
+          loc: ev.loc || '', desc: ev.desc || '', files: (ev.files || []).join(', '), rems: rems ? 'Pop-up: ' + rems : '',
+          cal: (CAL[ev.cal] || CALS[1]).name, confirm: !!s.peek.confirm
+        };
+        var peekEv = ev, peekOcc = occ, peekRec = !!R;
+      }
+    }
+    const peekClose = () => this.setState({ peek: null });
+    let peekCardStyle = '';
+    if (peek) {
+      const base = 'position:absolute;box-sizing:border-box;overflow:auto;padding:16px 18px 20px;border-radius:24px;color:var(--fg);background:var(--panel);backdrop-filter:blur(40px) saturate(170%);-webkit-backdrop-filter:blur(40px) saturate(170%);border:1px solid rgba(var(--ink),.22);box-shadow:0 24px 60px rgba(5,8,30,.55);display:flex;flex-direction:column;gap:14px;';
+      const P = s.peek.pos;
+      if (!P) peekCardStyle = base + 'left:50%;top:16px;width:440px;margin-left:-220px;max-height:calc(100% - 32px);';
+      else {
+        const M = 16, G = 10, CW = Math.min(440, P.W - 2 * M), up = (P.t + P.b) / 2 < P.H / 2;
+        const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        let x, y;
+        if (P.W - P.r - G - M >= CW) { x = P.r + G; y = up ? P.t : P.H - P.b; }
+        else if (P.l - G - M >= CW) { x = P.l - G - CW; y = up ? P.t : P.H - P.b; }
+        else { x = cl(P.l, M, P.W - M - CW); y = up ? P.b + G : P.H - P.t + G; }
+        y = cl(y, M, P.H - M - 160);
+        peekCardStyle = base + 'width:' + CW + 'px;left:' + x + 'px;' + (up ? 'top:' : 'bottom:') + y + 'px;max-height:' + (P.H - y - M) + 'px;';
+      }
+    }
+
+    const formFns = {
+      dd, menu, setLayer: this._setLayer,
+      ddClose: () => { if (this.state && this.state.dd) this.setState({ dd: '' }); },
+      peekOpen: !!peek, peek: peek || {}, peekCardStyle,
+      outsidePeek: (e) => { if (this.state && this.state.peek && !(e.target.closest && e.target.closest('.peekc'))) this.setState({ peek: null }); },
+      dp, dpv, menuRef: this._menuRef,
+      peekClose,
+      peekEdit: () => { if (peek) openEdit(peekEv, peekOcc)(); },
+      peekDup: () => { if (peek) { const F = formFrom(peekEv); F.title = F.title + ' (copy)'; this.setState({ form: F, editId: null, occ: null, peek: null }); } },
+      peekDel: () => { if (!peek) return; if (peekRec) this.setState({ peek: Object.assign({}, this.state.peek, { confirm: true }) }); else removeEv(true, true)(); },
+      peekDelOne: removeEv(false, true), peekDelAll: removeEv(true, true),
+      peekDelCancel: () => this.setState({ peek: Object.assign({}, this.state.peek, { confirm: false }) }),
+      peekKey: (e) => { if (e.key === 'Escape') peekClose(); },
+      ddOutside: (e) => { if (this.state && this.state.dd && !(e.target.closest && e.target.closest('.ddw,.ddm'))) this.setState({ dd: '' }); },
+      fTitle: fv('title'), fCal: fv('cal'), fAllDay: fv('allDay'), fSd: fv('sd'), fSt: fv('st'), fEd: fv('ed'), fEt: fv('et'),
+      fTzS: fv('tzS'), fTzE: fv('tzE'), fLoc: fv('loc'), fDesc: fv('desc'), fVis: fv('vis'), fBusy: fv('busy'),
+      fFreq: (e) => setRep({ freq: e.target.value }), fInterval: (e) => setRep({ interval: e.target.value }),
+      fUnit: (e) => setRep({ unit: e.target.value }), fEnd: (e) => setRep({ end: e.target.value }),
+      fUntil: (e) => setRep({ until: e.target.value }), fCount: (e) => setRep({ count: e.target.value }),
+      fFiles: (e) => { const names = Array.from(e.target.files || []).map((x) => x.name); e.target.value = ''; setForm({ files: this.state.form.files.concat(names) }); },
+      addRem: () => setForm({ remTouched: true, rem: this.state.form.rem.concat([{ n: 30, unit: 'minutes' }]) }),
+      saveForm, closeForm, duplicate, delOne: removeEv(false), delAll: removeEv(true),
+      formKey: (e) => { if (e.key === 'Escape' && this.state && this.state.dd) { e.stopPropagation(); this.setState({ dd: '' }); } else if (e.key === 'Escape') closeForm(); else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveForm(); }
+    };
+
+    // ---------- month grid (also feeds the Day view's mini month) ----------
+    const first = new Date(sel.getFullYear(), sel.getMonth(), 1);
+    const dim = new Date(sel.getFullYear(), sel.getMonth() + 1, 0).getDate();
+    const rows = Math.ceil((first.getDay() + dim) / 7);
+    const gridStart = addDays(first, -first.getDay());
+    const monthCells = [];
+    for (let i = 0; i < rows * 7; i++) {
+      const d = addDays(gridStart, i), k = key(d), evs = occOn(k);
+      const inM = d.getMonth() === sel.getMonth(), isT = k === todayK, isS = k === selK;
+      monthCells.push({
+        n: d.getDate(), pick: pickDay(d), add: openNew(k), aria: short(d) + ', ' + evs.length + ' events', addAria: 'New event on ' + short(d),
+        cellStyle: 'position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:0;min-width:0;overflow:hidden;padding:6px 6px;border-radius:14px;box-sizing:border-box;' + (isS ? 'border:1px solid rgba(var(--ink),.55);background:rgba(var(--ink),.17);' : 'border:1px solid transparent;background:rgba(var(--ink),.07);') + 'opacity:' + (inM ? 1 : 0.45) + ';',
+        numStyle: 'width:24px;height:24px;flex:none;border:0;padding:0;cursor:pointer;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;margin:-1px 0 1px -1px;color:' + (isT ? '#fff' : 'var(--fg)') + ';background:' + (isT ? accent : 'transparent') + ';',
+        items: evs.slice(0, 3).map(deco),
+        hasMore: evs.length > 3, more: evs.length > 3 ? '+' + (evs.length - 3) + ' more' : '',
+        miniStyle: 'position:relative;width:34px;height:34px;margin:0 auto;border:0;border-radius:17px;cursor:pointer;font-size:13px;font-weight:' + (isT || isS ? 700 : 500) + ';color:' + (isT ? '#fff' : inM ? 'var(--fg)' : 'rgba(var(--ink),.5)') + ';background:' + (isT ? accent : isS ? 'rgba(var(--ink),.26)' : 'transparent') + ';',
+        dotStyle: 'position:absolute;bottom:3px;left:50%;margin-left:-2px;width:4px;height:4px;border-radius:2px;background:' + (evs.length && inM ? (isT ? '#fff' : 'rgba(var(--ink),.75)') : 'transparent') + ';'
+      });
+    }
+
+    // ---------- week ----------
+    const ws = addDays(sel, -sel.getDay()), we = addDays(ws, 6);
+    const weekDays = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const d = addDays(ws, i), k = key(d), isT = k === todayK, isS = k === selK;
+      return {
+        dow: DOW[d.getDay()].slice(0, 3), n: d.getDate(), pick: pickDay(d), add: openNew(k), aria: 'Open ' + short(d), addAria: 'New event on ' + short(d),
+        colStyle: 'position:relative;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:18px;' + (isT ? 'background:rgba(var(--ink),.16);border:1px solid rgba(var(--ink),.35);' : isS ? 'background:rgba(var(--ink),.1);border:1px solid rgba(var(--ink),.25);' : 'background:rgba(var(--ink),.06);border:1px solid transparent;'),
+        numStyle: 'width:34px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;margin-top:4px;color:' + (isT ? '#fff' : 'var(--fg)') + ';background:' + (isT ? accent : 'transparent') + ';',
+        items: occOn(k).map(deco)
+      };
+    });
+
+    // ---------- day ----------
+    const dayEvents = occOn(selK).map(deco);
+    const upcoming = [];
+    for (let i = 1; i <= 90 && upcoming.length < 4; i++) {
+      const d = addDays(sel, i);
+      occOn(key(d)).filter((x) => x.first).forEach((x) => {
+        if (upcoming.length < 4) upcoming.push(Object.assign(deco(x, upcoming.length + dayEvents.length), { date: short(d) }));
+      });
+    }
+    const n = dayEvents.length;
+    const on = occOn;
+
+    const title = view === 'day' ? DOW[sel.getDay()] + ', ' + MON[sel.getMonth()] + ' ' + sel.getDate()
+      : view === 'week' ? MON[ws.getMonth()].slice(0, 3) + ' ' + ws.getDate() + ' – ' + MON[we.getMonth()].slice(0, 3) + ' ' + we.getDate()
+      : MON[sel.getMonth()] + ' ' + sel.getFullYear();
+    const shift = (dir) => () => {
+      const d = view === 'day' ? addDays(sel, dir) : view === 'week' ? addDays(sel, 7 * dir) : new Date(sel.getFullYear(), sel.getMonth() + dir, 1);
+      this.setState({ sel: key(d) });
+    };
+
+    // ---------- calendars popover ----------
+    const calList = CALS.map((c) => ({
+      id: 'cal-' + c.id, name: c.name, shown: !hidden[c.id],
+      toggle: () => { const h = Object.assign({}, this.state && this.state.hidden); h[c.id] = !h[c.id]; this.setState({ hidden: h }); },
+      boxStyle: '--c:' + c.color + ';',
+      defText: remText(calDef(c.id)), setAria: 'Default notifications for ' + c.name,
+      settings: () => this.setState({ calSet: c.id, cdd: -1 })
+    }));
+
+    // segmented control
+    const VIEWS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
+    const idx = Math.max(0, VIEWS.findIndex((v) => v[0] === view));
+    const segs = VIEWS.map((v) => ({
+      label: v[1], on: v[0] === view ? 'true' : 'false', pick: () => this.setState({ view: v[0] }),
+      style: 'position:relative;z-index:1;width:72px;height:36px;border:0;background:transparent;cursor:pointer;font-size:13.5px;font-weight:600;color:' + (v[0] === view ? 'var(--thumb-fg)' : 'rgba(var(--ink),.88)') + ';'
+    }));
+    const segStyle = 'position:absolute;top:4px;left:4px;width:72px;height:36px;border-radius:18px;background:var(--thumb);box-shadow:0 4px 14px rgba(0,0,0,.22);transition:transform .55s cubic-bezier(.34,1.45,.5,1);transform:translateX(' + (idx * 72) + 'px);';
+
+    // quick add: "Dinner Friday 7pm", "Call a friend tomorrow 9am"
+    const add = () => {
+      const st = this.state || {};
+      const txt = (st.draft || '').trim();
+      if (!txt) return;
+      let t = txt, d = sel, m = -1;
+      const tm = t.toLowerCase().match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
+      if (tm) { m = ((+tm[1] % 12) + (tm[3] === 'pm' ? 12 : 0)) * 60 + (+tm[2] || 0); t = t.slice(0, tm.index) + t.slice(tm.index + tm[0].length); }
+      if (/\btomorrow\b/i.test(t)) { d = addDays(TODAY, 1); t = t.replace(/\btomorrow\b/i, ''); }
+      else if (/\btoday\b/i.test(t)) { d = TODAY; t = t.replace(/\btoday\b/i, ''); }
+      else {
+        for (let i = 0; i < 7; i++) {
+          const nm = DOW[i].toLowerCase(), re = new RegExp('\\b(' + nm + '|' + nm.slice(0, 3) + ')\\b', 'i');
+          if (re.test(t)) { d = addDays(TODAY, ((i - TODAY.getDay() + 7) % 7) || 7); t = t.replace(re, ''); break; }
+        }
+      }
+      t = t.replace(/\s+(at|on)\s*$/i, '').replace(/\s{2,}/g, ' ').trim() || 'New event';
+      const ev = {
+        id: 'e' + Date.now(), title: t, cal: 'personal', color: '', allDay: m < 0, sd: key(d), sm: m < 0 ? 540 : m, ed: key(d), em: m < 0 ? 600 : Math.min(m + 60, 1439),
+        tzS: LTZ, tzE: LTZ, loc: '', desc: '', files: [], rep: NOREP, ex: [], vis: 'default', busy: m < 0 ? 'free' : 'busy', rem: m < 0 ? [] : [{ n: 10, unit: 'minutes' }]
+      };
+      this.setState({ events: (st.events || seed()).concat([ev]), draft: '', sel: key(d) });
+      toast('Added “' + t + '” · ' + short(d) + (m >= 0 ? ' at ' + fmtT(m) : ''));
+    };
+
+    // move / resize / notes toolbar: made once, so the handlers keep the same identity.
+    // Position and size are set on the widget element directly, so re-renders never reset them.
+    if (!this._h) {
+      const self = this;
+      const M = 8, MINW = 980, MINH = 540, MAXW = 1400, MAXH = 800;
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const start = (e, mode) => {
+        const w = mode === 'pill' ? self._pill : self._w, root = self._root;
+        if (!w || !root || e.button !== 0) return;
+        if (mode === 'move' && e.target.closest && e.target.closest('button,input,a,label,select,textarea,[contenteditable]')) return;
+        if (mode !== 'pill') e.preventDefault();
+        if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId);
+        self._drag = {
+          mode: mode, el: w, moved: false, px: e.clientX, py: e.clientY,
+          scale: (root.getBoundingClientRect().width / root.offsetWidth) || 1,
+          r: { x: w.offsetLeft, y: w.offsetTop, w: w.offsetWidth, h: w.offsetHeight }
+        };
+      };
+      const move = (e) => {
+        const d = self._drag;
+        if (!d) return;
+        const dx = (e.clientX - d.px) / d.scale, dy = (e.clientY - d.py) / d.scale;
+        const W = self._root.clientWidth, H = self._root.clientHeight - 52, r = d.r;
+        let x = r.x, y = r.y, w = r.w, h = r.h;
+        if (d.mode === 'move' || d.mode === 'pill') {
+          if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+          if (!d.moved) return;
+          x = clamp(r.x + dx, M, W - r.w - M); y = clamp(r.y + dy, M, H - r.h - M);
+          const ps = d.el.style;
+          ps.right = 'auto'; ps.left = x + 'px'; ps.top = y + 'px';
+          return;
+        } else {
+          const m = d.mode, maxW = Math.min(MAXW, W - 2 * M), maxH = Math.min(MAXH, H - 2 * M);
+          if (m.indexOf('e') >= 0) w = clamp(r.w + dx, MINW, Math.min(maxW, W - M - r.x));
+          if (m.indexOf('w') >= 0) { w = clamp(r.w - dx, MINW, Math.min(maxW, r.x + r.w - M)); x = r.x + r.w - w; }
+          if (m.indexOf('s') >= 0) h = clamp(r.h + dy, MINH, Math.min(maxH, H - M - r.y));
+          if (m.indexOf('n') >= 0) { h = clamp(r.h - dy, MINH, Math.min(maxH, r.y + r.h - M)); y = r.y + r.h - h; }
+        }
+        const st = self._w.style;
+        st.right = 'auto'; st.left = x + 'px'; st.top = y + 'px'; st.width = w + 'px'; st.height = h + 'px';
+      };
+      const up = () => {
+        const d = self._drag;
+        // A drag of the pill must not also count as a click that opens the calendar.
+        if (d && d.mode === 'pill' && d.moved) {
+          self._pillAt = { x: d.el.offsetLeft, y: d.el.offsetTop };
+          self._skipClick = true; setTimeout(() => { self._skipClick = false; }, 0);
+        }
+        self._drag = null;
+      };
+      const cmd = (c) => () => {
+        if (self._ed) self._ed.focus();
+        try { document.execCommand(c, false, null); } catch (err) { /* unsupported: ignore */ }
+      };
+      this._h = {
+        setRoot: (el) => { self._root = el; }, setW: (el) => { self._w = el; }, setEd: (el) => { self._ed = el; },
+        setPill: (el) => {
+          self._pill = el;
+          if (el && self._pillAt) { el.style.right = 'auto'; el.style.left = self._pillAt.x + 'px'; el.style.top = self._pillAt.y + 'px'; }
+        },
+        collapse: () => {
+          const w = self._w;
+          if (w) {
+            self._wSize = { w: w.offsetWidth, h: w.offsetHeight };
+            // First hide only: the pill starts at the calendar's top-right. After that it stays where it was left.
+            if (!self._pillAt) self._pillAt = { x: w.offsetLeft + w.offsetWidth - 360, y: w.offsetTop };
+          }
+          self.setState({ collapsed: true });
+        },
+        expand: () => {
+          if (self._skipClick) return;
+          // Reopen exactly as it was hidden: same position, size, view and notes.
+          self.setState({ collapsed: false });
+        },
+        dragDown: (e) => start(e, 'move'), pillDown: (e) => start(e, 'pill'), dragMove: move, dragUp: up,
+        rzN: (e) => start(e, 'n'), rzS: (e) => start(e, 's'), rzW: (e) => start(e, 'w'), rzE: (e) => start(e, 'e'),
+        rzNW: (e) => start(e, 'nw'), rzNE: (e) => start(e, 'ne'), rzSW: (e) => start(e, 'sw'), rzSE: (e) => start(e, 'se'),
+        rzMove: move, rzUp: up,
+        keepSel: (e) => e.preventDefault(),
+        fBold: cmd('bold'), fItalic: cmd('italic'), fUnder: cmd('underline'), fStrike: cmd('strikeThrough'), fList: cmd('insertUnorderedList'),
+        edKey: (e) => {
+          if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
+          const k = (e.key || '').toLowerCase();
+          if (k === 'x') { e.preventDefault(); document.execCommand('strikeThrough'); }
+          else if (k === 'l') { e.preventDefault(); document.execCommand('insertUnorderedList'); }
+        }
+      };
+    }
+    const H = this._h;
+
+    const collapsed = !!s.collapsed;
+    const todayEv = occOn(todayK).map(deco);
+
+    return Object.assign({
+      accent, title, segs, segStyle,
+      collapsed, wClass: collapsed ? 'pop gone' : 'pop',
+      isDay: view === 'day', isWeek: view === 'week', isMonth: view === 'month',
+      monthCells, weekDays, dayEvents, upcoming,
+      dayEmpty: n === 0, noUpcoming: upcoming.length === 0,
+      dayHeading: (selK === todayK ? 'Today' : short(sel)) + ' · ' + n + (n === 1 ? ' event' : ' events'),
+      selWeekday: DOW[sel.getDay()], selMonthDay: MON[sel.getMonth()] + ' ' + sel.getDate(),
+      prev: shift(-1), next: shift(1), goToday: () => this.setState({ sel: todayK }),
+      newEvent: openNew(selK),
+      alerts, cset, calSetOpen: !!calSet, calListOpen: !calSet, calSetBack: () => this.setState({ calSet: '', cdd: -1 }),
+      themeClass: 'th-' + TH.id,
+      themeOpen: !!s.themeOpen, toggleTheme: () => this.setState({ themeOpen: !(this.state && this.state.themeOpen), calsOpen: false }),
+      themeKey: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.setState({ themeOpen: false }); } },
+      themes: THEMES.map((t) => ({
+        name: t.name, on: t.id === TH.id ? 'true' : 'false', pick: () => this.setState({ theme: t.id }),
+        cardStyle: 'display:block;padding:6px;border-radius:14px;cursor:pointer;color:var(--fg);background:rgba(var(--ink),.06);border:2px solid ' + (t.id === TH.id ? accent : 'rgba(var(--ink),.14)') + ';',
+        prevStyle: 'position:relative;display:block;height:64px;border-radius:9px;overflow:hidden;background:' + t.bg + ';',
+        barStyle: 'position:absolute;left:10px;right:10px;top:10px;bottom:10px;border-radius:7px;background:' + t.card + ';border:1px solid rgba(127,127,127,.25);',
+        lineStyle: 'position:absolute;left:18px;top:19px;width:44%;height:5px;border-radius:3px;background:' + t.ink + ';opacity:.85;',
+        line2Style: 'position:absolute;left:18px;top:30px;width:62%;height:4px;border-radius:2px;background:' + t.ink + ';opacity:.35;',
+        dotStyle: 'position:absolute;right:18px;bottom:18px;width:12px;height:12px;border-radius:6px;background:' + (t.accent || accent) + ';'
+      })),
+      calsOpen: !!s.calsOpen, toggleCals: () => this.setState({ calsOpen: !(this.state && this.state.calsOpen), calSet: '', cdd: -1, themeOpen: false }), calList,
+      calsKey: (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.setState({ calsOpen: false }); } },
+      formOpen: !!f, form: formView, editing, editRec, editOne: editing && !editRec,
+      collapse: H.collapse, expand: H.expand, pillDown: H.pillDown,
+      setRoot: H.setRoot, setW: H.setW, setEd: H.setEd, setPill: H.setPill,
+      dragDown: H.dragDown, dragMove: H.dragMove, dragUp: H.dragUp,
+      rzN: H.rzN, rzS: H.rzS, rzW: H.rzW, rzE: H.rzE, rzNW: H.rzNW, rzNE: H.rzNE, rzSW: H.rzSW, rzSE: H.rzSE,
+      rzMove: H.rzMove, rzUp: H.rzUp,
+      keepSel: H.keepSel, fBold: H.fBold, fItalic: H.fItalic, fUnder: H.fUnder, fStrike: H.fStrike, fList: H.fList, edKey: H.edKey,
+      draft: s.draft || '', onDraft: (e) => this.setState({ draft: e.target.value }),
+      onKey: (e) => { if (e.key === 'Enter') add(); }, add,
+      hasToast: !!s.toast, toast: s.toast || '',
+      pillTitle: todayEv.length ? todayEv[0].title : 'Nothing scheduled today',
+      pillSub: 'Today · ' + todayEv.length + (todayEv.length === 1 ? ' event' : ' events')
+    }, formFns);
+  }
+}
+</script>
+</body>
+</html>

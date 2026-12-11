@@ -1,0 +1,425 @@
+# Desktop Glass Calendar v1: build guide for Claude Code
+
+Read this whole file before doing anything. It is the single source of truth for v1.
+The visual reference is `docs/design/mockup.dc.html` (the approved design mockup). Its markup and
+inline styles hold the exact sizes, colours, radii and animations. Where this file and the mockup
+disagree, this file wins; where this file is silent on a visual detail, copy the mockup exactly.
+The mockup is a throwaway prototype: copy its look and behaviour, never its code structure
+(it is one giant file with string-built styles; v1 must be clean, typed, tested components).
+
+---
+
+## 0. How we work (rules for every step)
+
+1. **One step at a time, with my approval.** For each step in section 6:
+   - First show me a short plan (files, components, commands, risks). Wait for "approved".
+   - Build it. Run every check in section 7.
+   - Show me the result: what changed, check results, screenshots of the UI in all four themes
+     when the step touches UI, and measured RAM when the step touches the window or data.
+   - Wait for my approval before starting the next step. If I ask for changes, redo the step.
+2. **Git: ask before every** `git commit`, `git tag`, `git push`, `git merge`, `git rebase`,
+   `git reset`, branch creation or deletion, or force push. Show `git diff --stat` and the exact
+   message or command first. One "yes" = one action. Enforce it with `ask` rules in `.claude/settings.json`
+   (check the current Claude Code docs for the exact format).
+3. **Work on `main` only** (I'm the only developer). No step branches and no pull requests.
+   After each approved step: run every check in section 7, then ask me before **one** commit with a
+   clear Conventional Commit message, then tag it `step-NN-done` (for example `step-04-done`).
+   Never commit while a check is failing. To undo a bad step, propose
+   `git reset --hard step-NN-done` and wait for my yes (it discards changes). A short throwaway
+   branch is fine for a risky experiment, but ask first and merge or delete it the same day.
+4. Never put real personal data in the repo: no sample events from my calendar, no email
+   addresses, no usernames in the bundle identifier (use `app.desktopglasscalendar`).
+5. The project lives in `C:\Github\local_desktop_calendar` (not OneDrive). Do not move it.
+6. Use the subagents in section 8 for the work they own. Plan in the main session.
+7. If something in this guide is impossible or clearly worse than an alternative, stop and ask me.
+   Do not silently change the design or the scope.
+
+---
+
+## 1. Product summary
+
+A free, open-source (MIT) Windows desktop calendar widget. It opens at login as a translucent,
+Apple-style glass panel in the top-right of the screen and **stays visible like a desktop widget**
+until the user hides it. Everything is local: no accounts, no sign-in, no cloud, no telemetry.
+Users add events by hand. It must be fast, beautiful and light on RAM so it runs on low-spec PCs.
+
+**In v1:** Day / Week / Month views, quick add, full event editor, repeating events, time zones,
+multi-day and all-day events, attachments, multiple pop-up notifications per event, per-calendar
+default notifications, four calendars with show/hide, event summary card, free-form rich-text
+Tasks note, four themes (Glass, White, Black, Japanese), minimized pill, tray, launch at login.
+
+**Not in v1 (do not build):** Year / Schedule / custom-days views, view options (weekends, week
+numbers), search, keyboard-shortcut system, drag-and-drop events, import/export, calendar URLs,
+email notifications, working hours, out-of-office, focus time, side-by-side calendars, visibility
+and busy/free fields, Google/Outlook sync, any network feature except a later update check.
+
+---
+
+## 2. Tech stack
+
+| Layer | Choice | Notes |
+| --- | --- | --- |
+| Shell | **Tauri 2** (Rust), Windows-first | System WebView2, never bundled Chromium |
+| UI | **Svelte 5 + TypeScript + Vite**, plain SPA | Not SvelteKit (smaller bundle, no router needed) |
+| Styling | Plain CSS + design tokens (CSS custom properties) | No UI kit, no Tailwind, no icon packs (inline SVG icons) |
+| Window glass | `window-vibrancy` (Acrylic; Mica fallback; solid fallback) | Tint per theme |
+| Data | SQLite via `rusqlite` (bundled), numbered migrations | WAL mode, transactional writes |
+| Recurrence | `rrule` crate (RFC 5545) | Store the rule; expand only the visible range |
+| Time | `chrono` + `chrono-tz` | Store UTC + IANA zone; display in the **system** time zone |
+| Notifications | Rust scheduler in the core + Windows toasts (see step 9) | Fire even when the widget is hidden |
+| Plugins | tray, autostart, single-instance, notification | Add others only with my approval |
+| Tests | `cargo test`, Vitest + Svelte Testing Library, Playwright (UI in browser) | |
+| Lint | `cargo fmt`, `cargo clippy -D warnings`, `svelte-check`, ESLint, Prettier | |
+
+---
+
+## 3. Architecture rules
+
+- **The Rust core owns all data and all reminders.** The UI never touches the database. It calls
+  typed Tauri commands through `src/lib/api.ts` and listens for core events (`events-changed`,
+  `settings-changed`, `reminder-fired`).
+- **Capabilities:** grant only the permissions each window needs. Strict CSP in `tauri.conf.json`
+  (no remote scripts, no `unsafe-eval`). No `opener` plugin unless a feature needs it.
+- **Windows:** one main window (`widget`), frameless, transparent, `skipTaskbar`, not
+  always-on-top, created at start. It never hides when it loses focus.
+- **Persisted UI state** (SQLite `settings` table): widget rect, pill position, current view,
+  selected date, theme, accent, hidden calendars, per-calendar defaults, Tasks note HTML.
+- **Times:** store `start_utc`, `end_utc`, `tz_start`, `tz_end` (IANA) plus `all_day`.
+  All-day events store dates only and ignore time zones. Display everything in the PC's system
+  time zone (the mockup's fixed "Seoul" was a prototype shortcut; do not hard-code a zone).
+- **"Today"** is the real clock. The greeting line is dynamic ("Good morning / afternoon / evening ·
+  Today is Mon, Nov 30").
+- Windows-only code behind `#[cfg(target_os = "windows")]`.
+
+---
+
+## 4. Exact design specification
+
+Copy these values. When in doubt, open `docs/design/mockup.dc.html` and copy the inline style.
+
+### 4.1 Themes (design tokens)
+
+All colours come from tokens. **Never hard-code** `#fff` or `rgba(255,255,255,…)` in themed UI.
+Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for text. SVG icons use
+`stroke="currentColor"`. The theme class sits on the app root.
+
+```css
+.th-glass{--ink:255,255,255;--fg:#fff;--glass:rgba(30,34,66,.46);--panel:rgba(32,36,72,.86);--menu:rgba(40,44,86,.97);--scrim:rgba(8,10,30,.5);--scrim2:rgba(8,10,30,.3);--thumb:#fff;--thumb-fg:#15183a;--hl:rgba(255,255,255,.25);--scheme:dark;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
+.th-white{--ink:22,24,40;--fg:#16182b;--glass:rgba(255,255,255,.74);--panel:rgba(255,255,255,.92);--menu:rgba(255,255,255,.98);--scrim:rgba(20,22,40,.28);--scrim2:rgba(20,22,40,.14);--thumb:#fff;--thumb-fg:#16182b;--hl:rgba(255,255,255,.95);--scheme:light;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
+.th-black{--ink:255,255,255;--fg:#f5f5f7;--glass:rgba(14,14,17,.76);--panel:rgba(26,26,30,.94);--menu:rgba(34,34,38,.98);--scrim:rgba(0,0,0,.5);--scrim2:rgba(0,0,0,.3);--thumb:#f5f5f7;--thumb-fg:#111114;--hl:rgba(255,255,255,.1);--scheme:dark;--font:'Inter','Noto Sans KR',system-ui,sans-serif}
+.th-washi{--ink:43,35,28;--fg:#2b231c;--glass:radial-gradient(120% 90% at 8% 0%,rgba(255,252,244,.6),transparent 55%),rgba(242,234,219,.9);--panel:rgba(248,242,231,.97);--menu:rgba(252,248,240,.99);--scrim:rgba(43,35,28,.26);--scrim2:rgba(43,35,28,.14);--thumb:#b23a2b;--thumb-fg:#fff;--hl:rgba(255,255,255,.75);--scheme:light;--font:'Noto Serif JP','Noto Serif KR',serif}
+```
+
+- **Accent:** user setting, default `#0b6fe8` (options `#0b6fe8`, `#7a4dff`, `#e0457b`, `#17a673`).
+  The Japanese theme forces vermilion `#b23a2b`.
+- **Anything on an accent or red background has white text** (`color:#fff`): Save, New event,
+  Dismiss, today's date circle, selected date in the date picker, pill date circle, selected weekday
+  buttons. Delete buttons are red `#d63a40` with white text, same pill shape as Save.
+- **Calendars:** Work `#6ec1ff`, Personal `#6fe3a0`, Family `#c79bff`, Errand `#ffb86b`.
+  Event colour swatches: calendar colour + `#ff7a7a #ffb86b #ffe066 #6fe3a0 #5ce1e6 #6ec1ff #c79bff #ff8fc8`.
+- **Fonts:** Inter + Noto Sans KR (Japanese theme: Noto Serif JP + Noto Serif KR). Bundle woff2
+  **subsets** locally; never load fonts from the internet.
+- **Window glass:** the window uses native Acrylic with a tint matching the theme's `--glass`.
+  Inside the page, popovers and cards may use `backdrop-filter: blur(40px) saturate(170%)`.
+  Widget border `1px solid rgba(var(--ink),.28)`, shadow `0 30px 80px rgba(5,8,30,.45), inset 0 1px 0 var(--hl)`.
+- Theme preview cards (theme picker) as in the mockup: 2×2 grid, 64 px preview, name below,
+  selected card has an accent border.
+
+### 4.2 Shared controls (all themed)
+
+- **Icon button:** 36×36, radius 18, background `rgba(var(--ink),.12)`, hover `.26`.
+- **Inputs:** height 40 (quick add 46), radius 10 (quick add 23), border `1px solid rgba(var(--ink),.25)`,
+  background `rgba(var(--ink),.1)`; focus brightens border to `.6` and background to `.14`.
+  Number inputs have no spinners. Textareas have no resize grip.
+- **Focus:** no browser outline; keyboard focus shows `2px solid rgba(var(--ink),.75)`, offset 2.
+- **Checkbox:** 18×18, radius 5, border `1.6px solid rgba(var(--ink),.55)`; checked fills with
+  accent (or the calendar colour) and shows a white tick.
+- **Drop-down (never a native `<select>`):** trigger looks like an input with a chevron (and a
+  colour dot for calendars). The menu is drawn in a **floating layer above the dialog** (a portal),
+  positioned under the trigger, `min-width: max(trigger, 170px)`, `max-height: 260px`, radius 12,
+  padding 6, background `var(--menu)`, option rows 34 px, radius 8, selected row `rgba(var(--ink),.18)`
+  bold, hover `.12`. Menus may spill past the dialog; they must **never** stretch or scroll the dialog.
+  Close on pick, outside click, Esc, or when the dialog scrolls. Keyboard: arrows, Enter, Esc.
+- **Date picker (never native):** floating 280 px themed calendar: month title, prev/next arrows,
+  weekday row, 34 px round day buttons (selected = accent + white text, today bold, other-month days
+  at 40% opacity), footer with Today (and Clear where the field is optional).
+- **Time picker (never native):** floating list in 15-minute steps that scrolls to the selected time;
+  the end-time list shows the duration, e.g. `11:00 AM (1 hr)`. Include the current value if it is
+  not on the 15-minute grid.
+- **Scrollbars:** 10 px wide, transparent track inset 16 px from both ends (so bars never run past
+  rounded corners), thumb `rgba(var(--ink),.24)` (hover `.38`) with a 3 px transparent border,
+  radius 6, **no arrow buttons**.
+
+### 4.3 Widget layout (default 1200×660)
+
+- Starts **top-right** of the primary monitor's work area, 24 px from the edges.
+  It must **open visible, in front of other windows and not minimized** (in step 0 the window came
+  up minimized behind other apps). Verify this on every launch path: first run, login start, tray
+  Open, second launch (single instance) and pill reopen.
+- **Min 980×540, max 1400×800**, never larger than the work area minus 16 px.
+- Padding 22, radius 30, two columns with a 22 px gap: **Calendar** (flex) | 1 px divider
+  `rgba(var(--ink),.18)` | **Tasks** (310 px). Both columns are the full height.
+- **Move:** drag any non-interactive part of the calendar header row or the Tasks header row.
+  Clamp to the screen (8 px margin, above the taskbar).
+- **Resize:** from **all four edges and all four corners**, with invisible handles (corners 22×22,
+  edges 10 px). No visible resize mark. Use Tauri `startResizeDragging` (or equivalent) and enforce
+  min/max in Rust.
+- It **never hides on blur.** It hides only with the Hide (–) button.
+- Calendar column, top to bottom (gap 18):
+  1. **Header row** (gap 12): greeting line 13 px `rgba(var(--ink),.8)` above the title 26 px / 700 /
+     letter-spacing -0.6 (ellipsis); Prev (chevron) · Today · Next pills; the **segmented control**
+     Day | Week | Month (track padding 4, radius 22, `rgba(var(--ink),.12)`; each button 72×36;
+     the thumb `var(--thumb)` with `var(--thumb-fg)` text slides with
+     `transform .55s cubic-bezier(.34,1.45,.5,1)`); Theme button (palette icon); Calendars button.
+  2. **Body** (the current view, below).
+  3. **Footer** (gap 10): quick-add input (placeholder `Quick add…  e.g. Dinner Friday 7pm`),
+     Add button (`rgba(var(--ink),.16)`), **New event** button (accent, white, plus icon).
+- Tasks column: header "Tasks" (20 px / 700) + Hide (–) button at the top-right; note area
+  (radius 18, background `rgba(var(--ink),.07)`, border `rgba(var(--ink),.14)`, **no coloured strip**);
+  toolbar at the bottom: **B**, *I*, U, ~~ab~~, bullet list (44×36 buttons, radius 10).
+
+### 4.4 Views
+
+- **Month:** weekday header row (Sun…Sat, 11 px uppercase), grid 7 columns, gap 6, rows fill the height.
+  Cell: radius 14, padding 6, background `rgba(var(--ink),.07)`; selected cell `.17` with border `.55`;
+  days outside the month at 45% opacity. Day number in a 24 px circle (today = accent, white).
+  Up to **3 event chips**, then `+N more` (opens that day). Chip 19 px high, radius 6, 11.5 px:
+  all-day and multi-day events are **solid bars** in the event colour with dark text `#15183a`;
+  timed events are a colour dot + title. A **+** button (24 px) appears top-right on hover/focus to
+  create an event on that day. Clicking the day number opens Day view.
+- **Week:** 7 columns, gap 8, each column radius 18, padding 8, scrolls on its own; header: weekday
+  (11 px uppercase) + date in a 34 px circle (today = accent). Today's column `rgba(var(--ink),.16)`
+  with border `.35`. Event cards: radius 12, padding 8/10, time line 11.5 px + title 13 px / 600
+  (2-line clamp); all-day/multi-day cards use the event colour. Hover **+** per column.
+- **Day:** left column 262 px: weekday 44 px / 700, date 20 px, then a **mini month** (34 px round
+  day buttons, dot under days with events, today = accent). Divider. Right: heading
+  `TODAY · N EVENTS`, event rows (radius 18, padding 13/16: colour dot, time range 118 px, title +
+  optional location, repeat icon, calendar name), empty state (dashed box
+  "Nothing scheduled. Add something below."), then **Coming up** (next 4 events).
+- Time labels: `9:00 AM – 10:00 AM`; first day of a multi-day timed event `9:00 AM →`, last day
+  `→ 5:00 PM`, middle days `All day`; multi-day all-day events `Day 2 of 3`.
+- View changes animate with `viewIn .45s`; list rows stagger with `rowIn .5s` (60 ms apart).
+
+### 4.5 Quick add parser (keep these rules, add unit tests)
+
+`Dinner Friday 7pm` → next Friday 7:00 PM, 1 hour, calendar Personal.
+Understands `today`, `tomorrow`, weekday names and 3-letter forms, `7pm`, `7:30 am`, trailing
+`at`/`on` removed. No time → all-day. Empty title → "New event". Toast confirms:
+`Added "Dinner" · Fri, Dec 4 at 7:00 PM`.
+
+### 4.6 Event editor (dialog)
+
+Scrim `var(--scrim)` over the widget; panel `min(620px,100%)`, radius 22, padding 22, scrolls inside;
+heading "New event" / "Edit event" + close (×). Fields in this order:
+
+1. **Title** (46 px, 17 px / 600, placeholder "Add a title").
+2. **Calendar** drop-down (with colour dots) and **Colour** swatches (calendar colour + 8 colours,
+   28 px circles, selected has a 3 px `var(--fg)` ring).
+3. **All day** checkbox.
+4. **Starts:** date picker · time picker · time-zone drop-down. **Ends:** the same.
+   Changing the start date moves the end date by the same amount; changing the start time keeps
+   the duration on same-day events. If either zone differs from the system zone, show a line:
+   `In your time: Mon, Nov 30 6:00 AM – 7:00 AM`.
+   Time zones offered: system zone first, then Seoul, Tokyo, Shanghai, Singapore, Sydney, Fiji,
+   London, Paris, New York, Chicago, Los Angeles, UTC.
+5. **Repeat:** Does not repeat / Daily / Weekly / Monthly / Yearly / Custom…. Custom: every N
+   day(s)/week(s)/month(s)/year(s); for weeks, 7 round weekday toggles; **Ends:** Never / On date /
+   After N times.
+6. **Location**, **Description** (3 rows).
+7. **Attachments:** "Attach files" button + chips with remove. Copy attached files into the app's
+   data folder (`attachments/<event-id>/`), so events keep working if the original moves.
+   Open with the default app from the summary card.
+8. **Notifications (pop-up):** rows of `[number] [minutes|hours|days|weeks] before [×]`,
+   "+ Add notification", "No notifications." when empty. New events start with **their calendar's
+   defaults**; switching calendar before touching notifications swaps to that calendar's defaults.
+9. **No Visibility and no Show-me-as fields.**
+10. Error box (red tint) for invalid input, e.g. end before start (compare in UTC across zones).
+11. Buttons: **Delete** (red) for single events; **Delete this one** + **Delete series** (red) for
+    repeating ones; **Duplicate** (opens a copy titled "… (copy)"); spacer; **Cancel**; **Save** (accent).
+    Esc closes (or closes an open menu first). Ctrl+Enter saves.
+
+### 4.7 Event summary card (click an event)
+
+- Opens **beside the clicked event**, not in the centre: to the right if it fits, else to the left,
+  else below/above. Events in the upper half align the card's top with the event's top; events in
+  the lower half align the card's bottom with the event's bottom. Width `min(440, widget-32)`,
+  always inside the widget (16 px margin). Opened from a notification (no anchor): centred at the top.
+- **Clicking anywhere outside the card closes it** (pointer-down outside). Esc closes it.
+  Clicking another event closes it and opens that event's card.
+- Card: radius 24, `var(--panel)` + blur, padding 16/18/20. Top-right icons: Edit (pencil),
+  Duplicate, Delete (trash), Close. Then a colour square + title (22 px / 700) + date/time line +
+  (if needed) time-zone line + repeat line ("Weekly on Mon, until Dec 31"), then rows with icons:
+  location, description, attachments (click to open), notifications ("Pop-up: 10 minutes before"),
+  calendar name. Rows without data are hidden.
+- Delete on a repeating event shows an inline red-tinted bar: "Delete repeating event"
+  [This event] [All events] [Cancel].
+
+### 4.8 Calendars popover
+
+Below the header, aligned to the calendar column's right edge; 290 px, radius 18, `var(--panel)`.
+"My calendars" + close. One row per calendar: checkbox (calendar colour) + name, its default
+notifications as short text (`10 min`, `1 d`, `Off`), and a **bell** button. Footer:
+green dot "Saved on this PC". The bell opens that calendar's **Default notifications** view
+(back arrow, colour dot, name, explanation line, rows like the editor's, "+ Add notification",
+"Send a test"). Defaults apply to new events only.
+
+### 4.9 Notifications
+
+- The Rust core schedules every reminder (all events, repeats and multiple reminders per event)
+  and fires them even when the widget is hidden or minimized. Handle sleep/resume and clock changes.
+  Never fire the same reminder twice; skip reminders whose time passed while the app was off
+  (except show one "Missed: …" summary if any were in the last hour).
+- All-day events remind relative to 9:00 AM on their day.
+- **Look:** step 9 decides between (A) native Windows toasts with Open / Snooze 5 min / Dismiss
+  buttons (lowest RAM) and (B) the mockup's glass card in a small on-demand window at the bottom-right
+  above the taskbar (exact look, more RAM, destroyed after dismiss). Show me both options with RAM
+  numbers before building.
+- "Open" brings the widget back (if minimized) and opens the event's summary card.
+
+### 4.10 Tasks note
+
+Free-form rich text, like Windows Sticky Notes: type freely, headings by making a line bold +
+underlined, bullets, italics, strikethrough. Toolbar buttons and shortcuts: Ctrl+B / Ctrl+I /
+Ctrl+U, Ctrl+Shift+X (strike), Ctrl+Shift+L (bullets). Autosave to SQLite 500 ms after typing stops.
+Use a tiny, dependency-light editor (contenteditable with a strict sanitiser that allows only
+`p, b, strong, i, em, u, s, strike, ul, ol, li, br`). Starts empty with a placeholder.
+
+### 4.11 Minimized pill
+
+- The Hide (–) button collapses the widget to a **360×64 pill** (radius 32, glass): accent circle
+  with month (9 px, `NOV`) and day (16 px) in white, today's first event title (14 px / 600) and
+  `Today · N events` (12 px), a chevron.
+- The first time it appears at the widget's top-right corner; after that it stays **where the user
+  last dragged it**. The pill is draggable; a click (not a drag) reopens the calendar **exactly as it
+  was** (position, size, view, selected date, scroll, note).
+- Implement the pill by resizing the same window (no second WebView).
+
+### 4.12 Tray and startup
+
+- Tray icon: left click toggles widget/pill visibility; menu: Open, Launch at login (checkbox), Quit.
+- Launch at login on by default (release builds only; respect the user turning it off).
+- At login, show the widget ~6 s after start, restored to its last position, size and view.
+- Single instance: a second launch shows the running widget.
+
+### 4.13 Motion
+
+`popIn .9s cubic-bezier(.2,.9,.25,1)` for the widget/pill appearing; `viewIn .45s` between views;
+`rowIn .5s` staggered; toasts slide in. Animate only `transform` and `opacity` (the mockup's
+`filter: blur()` in popIn is allowed only if it stays 60 fps on integrated graphics; otherwise drop
+the blur). Respect Windows "reduce animations": no motion.
+
+---
+
+## 5. Problems we already hit (do not repeat them)
+
+| Problem in the prototype | Rule for v1 |
+| --- | --- |
+| Native `<select>`, date and time pickers showed white OS popups with invisible options | Custom themed drop-downs and pickers only (4.2) |
+| Drop-down menus stretched or scrolled their container | Menus render in a floating layer/portal (4.2) |
+| Scrollbars had arrows and ran past rounded corners | Thin inset scrollbars, no buttons (4.2) |
+| Hard-coded white colours broke the White and Japanese themes | Tokens only; lint rule or test that fails on raw `#fff`/`rgba(255,255,255` in themed components |
+| A pasted block corrupted the markup and broke every drop-down and the summary's theme | Typed Svelte components, `svelte-check` + tests + visual checks every step; never paste UI as strings |
+| Summary card always appeared in the middle | Anchor beside the clicked event; outside click closes (4.7) |
+| Widget hid when clicking elsewhere | Never hide on blur |
+| Visible resize mark; only one corner resized | Invisible handles on all edges and corners (4.3) |
+| Yellow strip on the Tasks note | No strip |
+| Delete button was outlined | Red `#d63a40` with white text |
+| Visibility / busy fields were confusing | Removed |
+| Prototype used a fixed date and Seoul time zone | Real clock, system time zone |
+| Claude Code auto-committed and pushed | Ask before every git action (section 0) |
+| Project in OneDrive slowed builds and broke `target/` | Keep the repo outside OneDrive; exclude `target/` from Defender |
+| Personal email and username leaked via commits and bundle id | GitHub no-reply email; neutral identifier |
+
+---
+
+## 6. Build steps (each needs my approval before and after)
+
+| # | Step | Owner agent | Done when |
+| --- | --- | --- | --- |
+| 0 | **Setup:** `git init -b main`; scaffold Tauri 2 + Svelte 5 + TS + Vite (no SvelteKit) in this folder; neutral identifier; `.gitattributes` (`* text=auto eol=lf`); `.claude/agents` (section 8); `.claude/settings.json` (git `ask` rules + a post-edit hook running `cargo fmt` / `prettier`); CI workflow (section 7); MIT LICENSE; short README; copy `docs/design/mockup.dc.html` | main + chore-helper | `pnpm tauri dev` opens a blank window; CI green |
+| 1 | **Design system:** tokens for 4 themes, fonts (local subsets), base components (IconButton, Button, Input, Checkbox, Dropdown + floating layer, DatePicker, TimeList, Popover, Dialog, Scrollbar CSS, Toast) and a **gallery page** showing every component in every theme | ui-builder | I approve the gallery screenshots in all 4 themes |
+| 2 | **Window shell:** frameless transparent widget, Acrylic per theme, top-right default, drag, 8 resize handles, min/max, never hide on blur, pill mode in the same window, remembered rects, tray, autostart, single instance, login delay | core-engineer | Works on my PC; RAM measured (section 9) |
+| 3 | **Data layer:** schema + migrations (calendars, events, exceptions, reminders, attachments, settings, note), typed commands, recurrence expansion (visible range only), time zones, validation, backups before migrations | core-engineer + test-engineer | Rust tests for recurrence, DST, all-day, multi-day, exceptions pass |
+| 4 | **Calendar UI:** header, segmented control, Month, Week, Day, footer, quick add | ui-builder + test-engineer | Pixel-checked against the mockup in 4 themes |
+| 5 | **Event editor** (4.6) | ui-builder + core-engineer | Create / edit / delete (one / series) / duplicate work; tests pass |
+| 6 | **Summary card** (4.7) | ui-builder | Placement and outside-click verified at all positions |
+| 7 | **Calendars popover + per-calendar defaults + theme picker** (4.8, 4.1) | ui-builder | Defaults apply to new events; themes switch everything |
+| 8 | **Tasks note** (4.10) | ui-builder + security-auditor | Sanitiser tests pass; autosave works |
+| 9 | **Notifications** (4.9): present option A vs B with RAM numbers, then build the chosen one | core-engineer | Reminders fire while hidden, after sleep, no duplicates |
+| 10 | **Polish:** motion, reduced motion, accessibility, DPI 100/125/150 %, multi-monitor, keyboard (Esc, Ctrl+Enter, formatting keys) | ui-builder + design-qa | Accessibility checks pass |
+| 11 | **Release check:** full test run, security audit, performance/RAM audit, design QA, NSIS installer | all reviewers | Section 7 and 9 all green; installer ≤ 10 MB |
+
+At the end of every step run **code-reviewer** on the diff; run **security-auditor** on anything
+touching storage, file paths, attachments, the note sanitiser, IPC commands or capabilities; run
+**perf-auditor** on anything touching the window, rendering or data loading; run **design-qa** on
+anything visible.
+
+---
+
+## 7. Checks (must pass before I'm asked to approve a step)
+
+- Rust (`src-tauri/`): `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
+  `cargo test`, `cargo audit`, `cargo deny check` (licences + advisories).
+- UI: `pnpm check` (svelte-check), `pnpm lint`, `pnpm test` (Vitest), `pnpm test:e2e`
+  (Playwright against the Vite dev server with a mocked `api.ts`, screenshots in 4 themes).
+- Token rule: a test fails if a themed component contains raw white colours (section 5).
+- Bundle: UI JS ≤ 150 KB gzipped; installer ≤ 10 MB (CI fails above).
+- CI (GitHub Actions, `windows-latest`) runs all of the above on every push to `main`, plus
+  Dependabot for npm, cargo and actions. Because there are no pull requests, CI runs after the push:
+  the same checks must already pass locally before I'm asked to commit. If CI fails after a push,
+  fixing it is the next task.
+
+---
+
+## 8. Subagents (`.claude/agents/`)
+
+Create these in step 0 (check the current Claude Code docs for the frontmatter format; reviewers
+must be read-only: give them only read/search/run-tests tools, never edit tools).
+
+| Agent | Model | Job |
+| --- | --- | --- |
+| **core-engineer** | opus | Rust: window lifecycle, resize/drag, pill, tray, autostart, SQLite, migrations, recurrence, time zones, reminders scheduler, attachments, IPC commands. Writes Rust tests. |
+| **ui-builder** | sonnet | Svelte components, tokens, themes, layout, animations, accessibility. Must match `docs/design/mockup.dc.html` and section 4 exactly. Never edits Rust. |
+| **test-engineer** | sonnet | Writes and maintains tests: Rust unit tests, Vitest component tests, Playwright e2e + screenshot tests; adds a failing test first for every bug. |
+| **code-reviewer** | sonnet, read-only | Reviews each step's diff: bugs, edge cases (DST, month/year ends, multi-day, repeats with exceptions, empty states), error handling, CLAUDE.md rules. Findings ranked by severity with file:line. |
+| **security-auditor** | opus, read-only | Tauri capabilities and CSP, IPC input validation, parameterised SQL only, attachment path handling (no path traversal, copy into app data only), note HTML sanitiser, dependency audits, no network calls. |
+| **perf-auditor** | sonnet, read-only | RAM/CPU/startup/bundle budgets (section 9): measures, finds re-render storms, large dependencies, timers that never sleep, leaked listeners, unbounded queries. |
+| **design-qa** | sonnet, read-only | Compares screenshots of each view and dialog in all 4 themes against the mockup and section 4: sizes, spacing, colours, radii, fonts, states (hover, focus, selected, empty, error). |
+| **chore-helper** | haiku | Renames, formatting, small doc edits, boilerplate. Never touches logic. |
+
+Use `/model opusplan` (Opus plans, Sonnet builds). Use plan mode for every step.
+
+---
+
+## 9. RAM and performance budget
+
+| Metric | Target |
+| --- | --- |
+| Widget visible (app + WebView2 processes, private working set) | ≤ 150 MB |
+| Pill visible | ≤ 150 MB (same window, nothing extra) |
+| Hidden to tray for 10 min | WebView2 destroyed; core only ≤ 15 MB |
+| CPU while idle | ~0 % (no polling loops; reminder timer sleeps until the next reminder) |
+| Cold start to widget visible | ≤ 1.5 s on a 4 GB laptop |
+| Open/close dialogs, switch views | ≤ 100 ms, 60 fps |
+| UI JS | ≤ 150 KB gzipped; installer ≤ 10 MB |
+
+How:
+- Load only the visible range (month ± 1) from SQLite; expand repeats only for that range.
+- Svelte stores scoped per view; no global re-render on every keystroke; debounce autosave.
+- Animate only `transform`/`opacity`; limit `backdrop-filter` to small popovers.
+- WebView2: when the window is hidden, call `TrySuspend` and lower the memory target; destroy the
+  WebView after 10 minutes hidden and recreate on demand (restore state from SQLite).
+- Fonts as local woff2 subsets; no icon libraries; no moment/lodash-style dependencies.
+- The reminder scheduler is a single Rust task that sleeps until the next due reminder
+  (recomputed on data change, wake from sleep and time-zone/clock change).
+- Measure in Task Manager → Details (private working set) including `msedgewebview2.exe` children,
+  and report numbers at steps 2, 4, 9 and 11.
+
+---
+
+## 10. Definition of done for v1
+
+Every feature in sections 4.1–4.13 works and matches the mockup in all four themes; nothing from
+the "Not in v1" list was built; all checks in section 7 pass; the budget in section 9 is met on a
+4 GB Windows 10 laptop and on my PC; the installer installs, upgrades (keeping data) and
+uninstalls cleanly; I approved every step.
