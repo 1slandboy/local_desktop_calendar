@@ -7,7 +7,7 @@ Status: under construction (v1). Created by [1slandboy](https://github.com/1slan
 
 ## Development
 
-Requirements: Windows 10/11, Node.js, pnpm, Rust (MSVC toolchain), WebView2.
+Requirements: Windows 11 (the supported target), Node.js, pnpm, Rust (MSVC toolchain), WebView2.
 
 ```
 pnpm install
@@ -17,6 +17,12 @@ pnpm lint           # eslint + prettier
 pnpm test           # vitest
 pnpm test:e2e       # playwright
 ```
+
+## Windows versions
+
+v1 officially targets **Windows 11**. On Windows 10 the app should still run, with square window corners and an
+opaque (non-blurred) theme tint instead of the glass effect, but that path is **unverified**: it has not been tested
+on a real Windows 10 machine.
 
 ## License
 

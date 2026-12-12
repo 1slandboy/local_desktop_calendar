@@ -14,6 +14,8 @@ body,
 
 body {
   font-family: var(--font, system-ui, sans-serif);
+  /* The window is transparent: the native backdrop (or the opaque tint on the panel) provides the background. */
+  background: transparent;
 }
 
 button,
@@ -103,16 +105,6 @@ textarea {
   from {
     opacity: 0;
     transform: translateY(-18px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes viewIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;

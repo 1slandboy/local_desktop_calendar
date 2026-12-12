@@ -14,7 +14,10 @@
     "test:e2e": "playwright test",
     "check:bundle": "node scripts/check-bundle.mjs",
     "tauri": "tauri",
-    "gallery:app": "tauri dev --config src-tauri/tauri.gallery.conf.json"
+    "gallery:app": "tauri dev --config src-tauri/tauri.gallery.conf.json",
+    "build:testexe": "node scripts/build-test-exe.mjs",
+    "build:testdev": "node scripts/build-test-exe.mjs --dev",
+    "check:release-hooks": "node scripts/check-release-hooks.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

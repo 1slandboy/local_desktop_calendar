@@ -1,7 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "Minimum permissions for the widget window (BUILD_V1.md section 3).",
   "windows": ["widget"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "allow-shell-state",
+    "allow-collapse",
+    "allow-expand",
+    "allow-set-theme",
+    "allow-transition-ready"
+  ]
 }

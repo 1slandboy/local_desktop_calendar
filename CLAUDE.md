@@ -16,11 +16,17 @@ Read `BUILD_V1.md` first. It is the single source of truth for v1. The visual re
   `rgba(255,255,255,...)` in themed UI.
 - **No native pickers or selects.** Custom themed Dropdown, DatePicker and TimeList only; menus render
   in a floating layer and never stretch the dialog.
-- **RAM budget:** widget or pill <= 150 MB private working set (app + WebView2); hidden core <= 15 MB;
+- **RAM budget:** widget or pill <= 150 MB private working set (app + WebView2); hidden (tray only) <= 150 MB;
   idle CPU ~0 %; UI JS <= 150 KB gzipped; installer <= 10 MB.
 - The Rust core owns all data and reminders; the UI calls typed commands via `src/lib/api.ts`.
 - No real personal data in the repo. Bundle identifier is `app.desktopglasscalendar`.
 - Reviewer agents are read-only. Stop and ask if the guide is impossible or clearly worse than an alternative.
+- **Captures of the app window (permanent rule).** No desktop screenshots without asking first. A
+  screen-region capture of the app may only be saved when nothing but the test backdrop window and the
+  app window are inside the rectangle. The `capture` action in `scripts/devtools/winctl.ps1` enforces this
+  with a z-order check and refuses otherwise; never bypass it. If a capture ever shows anything else (a
+  failed guard, a stray window), delete it straight away by its literal path, then fix the cause. Look at
+  a capture yourself only after the guard has passed. Captures live in git-ignored folders, never in the repo.
 
 ## Checks to run before finishing a step
 

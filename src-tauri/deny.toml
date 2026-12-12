@@ -1,3 +1,8 @@
+# The app ships for Windows only, so only the Windows dependency graph is checked (Tauri pulls an HTTP client in for
+# other platforms' dev tooling; it is in the lockfile but not in any Windows build).
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
 [advisories]
 version = 2
 
@@ -10,6 +15,23 @@ allow = [
 
 [bans]
 multiple-versions = "allow"
+# The app is local-only: no accounts, no cloud, no telemetry (README). An HTTP or TLS client in the tree would be a
+# network path, so these are banned outright.
+deny = [
+  { crate = "reqwest" },
+  { crate = "hyper" },
+  { crate = "hyper-util" },
+  { crate = "ureq" },
+  { crate = "isahc" },
+  { crate = "surf" },
+  { crate = "attohttpc" },
+  { crate = "curl" },
+  { crate = "openssl" },
+  { crate = "native-tls" },
+  { crate = "rustls" },
+  { crate = "tauri-plugin-http" },
+  { crate = "tauri-plugin-updater" },
+]
 
 [sources]
 unknown-registry = "deny"

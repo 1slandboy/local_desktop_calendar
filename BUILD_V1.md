@@ -62,12 +62,12 @@ and busy/free fields, Google/Outlook sync, any network feature except a later up
 | Shell | **Tauri 2** (Rust), Windows-first | System WebView2, never bundled Chromium |
 | UI | **Svelte 5 + TypeScript + Vite**, plain SPA | Not SvelteKit (smaller bundle, no router needed) |
 | Styling | Plain CSS + design tokens (CSS custom properties) | No UI kit, no Tailwind, no icon packs (inline SVG icons) |
-| Window glass | `window-vibrancy` (Acrylic; Mica fallback; solid fallback) | Tint per theme |
+| Window glass | DWM system acrylic through `DwmSetWindowAttribute` (Windows 11), Windows' native rounded corner, automatic fallback to an opaque theme tint | Tint per theme. `window-vibrancy` is not used (spike: its blur only works while the window is active) |
 | Data | SQLite via `rusqlite` (bundled), numbered migrations | WAL mode, transactional writes |
 | Recurrence | `rrule` crate (RFC 5545) | Store the rule; expand only the visible range |
 | Time | `chrono` + `chrono-tz` | Store UTC + IANA zone; display in the **system** time zone |
 | Notifications | Rust scheduler in the core + Windows toasts (see step 9) | Fire even when the widget is hidden |
-| Plugins | tray, autostart, single-instance, notification | Add others only with my approval |
+| Plugins | tray, single-instance, notification. Launch at login is our own code that writes only the `HKCU` `Run` value (no autostart plugin: its library tries the machine-wide `HKLM` key first) | Add others only with my approval |
 | Tests | `cargo test`, Vitest + Svelte Testing Library, Playwright (UI in browser) | |
 | Lint | `cargo fmt`, `cargo clippy -D warnings`, `svelte-check`, ESLint, Prettier | |
 
@@ -126,7 +126,28 @@ Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for t
 - **`--bar`:** a translucent bar background (from the mockup) for bars and strips that sit on the glass.
 - **Window glass:** the window uses native Acrylic with a tint matching the theme's `--glass`.
   Inside the page, popovers and cards may use `backdrop-filter: blur(40px) saturate(170%)`.
-  Widget border `1px solid rgba(var(--ink),.28)`, shadow `0 30px 80px rgba(5,8,30,.45), inset 0 1px 0 var(--hl)`.
+  **No border on the widget or the pill** (decided at step 2, in all four themes; the mockup's 1 px line is not
+  used): no CSS border, and Windows 11's own outline around rounded windows is turned off (`DWMWA_BORDER_COLOR` =
+  none). **No outer CSS shadow** (a transparent margin would be filled with acrylic; Windows draws its own soft
+  shadow) and **no inner top highlight** (the mockup's `inset 0 1px 0 var(--hl)`).
+- **Window shape (decided at step 2):** the outer corner is **Windows 11's native round corner**
+  (`DWMWCP_ROUND`, 8 px at 100 % scaling, 12 physical px at 150 %). The panel's CSS radius is the same value
+  (`--window-radius`, set by the core: 8 px on Windows 11, 0 where the corner is not rounded). Inner elements keep
+  their mockup radii. The minimized pill uses the same native corner. v1 officially targets **Windows 11**;
+  on Windows 10 the corners are square and the opaque tint is used, and that path is **unverified** (no Windows 10
+  machine was available).
+- **Opaque tints** (`[data-glass='off']`, used whenever the glass is not engaged): glass `rgba(30,34,66,.96)`,
+  white `rgba(255,255,255,.96)`, black `rgba(14,14,17,.97)`, Japanese `rgba(242,234,219,.98)` plus its paper highlight.
+- **Blur safety (risk).** The backdrop only engages after a *hide-then-show* wake-up (`ShowWindow` hide, then show
+  without activating). That behaviour is **undocumented**, so it can change with a Windows update. Measured on
+  Windows 11 build 26300: it works only while the window is the foreground window at that moment; once engaged it
+  stays engaged when focus moves away; hiding and showing the window again (tray) loses it, so the shell wakes it
+  again after every show; the call must come from another thread, not from inside the window's own event loop.
+  Whether the blur really engaged cannot be proven from inside the app for every wallpaper, so the core checks what
+  can be checked (Windows build ≥ 22621, the *transparency effects* setting, DWM composition, every DWM call
+  succeeding, the backdrop type reading back as acrylic) and the page switches to the opaque tint on any failure
+  and again when the setting changes. A silent flat backdrop still looks like a tinted solid card, because the
+  page tint is drawn on top. Re-check this on every new Windows release.
 - Theme preview cards (theme picker) as in the mockup: 2×2 grid, 64 px preview, name below,
   selected card has an accent border.
 
@@ -162,14 +183,16 @@ Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for t
   up minimized behind other apps). Verify this on every launch path: first run, login start, tray
   Open, second launch (single instance) and pill reopen.
 - **Min 980×540, max 1400×800**, never larger than the work area minus 16 px.
-- Padding 22, radius 30, two columns with a 22 px gap: **Calendar** (flex) | 1 px divider
+- Padding 22, outer radius = the window's native corner (8 px, see 4.1; the mockup's 30 px is dropped), two columns with a 22 px gap: **Calendar** (flex) | 1 px divider
   `rgba(var(--ink),.18)` | **Tasks** (310 px). Both columns are the full height.
 - **Move:** drag any non-interactive part of the calendar header row or the Tasks header row.
   Clamp to the screen (8 px margin, above the taskbar).
 - **Resize:** from **all four edges and all four corners**, with invisible handles (corners 22×22,
   edges 10 px). No visible resize mark. Use Tauri `startResizeDragging` (or equivalent) and enforce
   min/max in Rust.
-- It **never hides on blur.** It hides only with the Hide (–) button.
+- It **never hides on blur.** The Hide (–) button, Alt+F4 / ✕ and minimizing (including *Show desktop*) never quit
+  the app and never leave the screen empty: they collapse the widget to the pill (4.11). The pill disappears
+  only with a tray left click, which hides everything to the tray.
 - Calendar column, top to bottom (gap 18):
   1. **Header row** (gap 12): greeting line 13 px `rgba(var(--ink),.8)` above the title 26 px / 700 /
      letter-spacing -0.6 (ellipsis); Prev (chevron) · Today · Next pills; the **segmented control**
@@ -291,7 +314,7 @@ Use a tiny, dependency-light editor (contenteditable with a strict sanitiser tha
 
 ### 4.11 Minimized pill
 
-- The Hide (–) button collapses the widget to a **360×64 pill** (radius 32, glass): accent circle
+- The Hide (–) button collapses the widget to a **360×64 pill** (the native window corner, 8 px; glass): accent circle
   with month (9 px, `NOV`) and day (16 px) in white, today's first event title (14 px / 600) and
   `Today · N events` (12 px), a chevron.
 - The first time it appears at the widget's top-right corner; after that it stays **where the user
@@ -301,12 +324,48 @@ Use a tiny, dependency-light editor (contenteditable with a strict sanitiser tha
 
 ### 4.12 Tray and startup
 
-- Tray icon: left click toggles widget/pill visibility; menu: Open, Launch at login (checkbox), Quit.
-- Launch at login on by default (release builds only; respect the user turning it off).
+- Tray icon: a left click on a widget or pill that other windows cover, fully or partly, brings it to the front; on one
+  that is on top it hides it; when hidden it shows what was visible before, in front. Always-on-top windows (taskbar,
+  overlays) do not count as covering, since the widget cannot be raised above them. Menu: Open, Launch at login
+  (checkbox), Quit.
+- The app records its starts and exits (tray Quit, shutdown or sign-out, internal error) in `app.log` in its data
+  folder: times and reasons only. A killed process leaves no exit line.
+- The app runs until **Quit** from the tray; shutdown or sign-out still ends it. Closing the window never quits.
+- Launch at login on by default, **only for the installed release build** (never from dev or test runs), switched on once at
+  first run; the user's "off" is remembered. The checkbox reflects both the `Run` value and Windows' own
+  `StartupApproved` flag (Settings → Apps → Startup). Only the current user's `Run` value is ever written (`HKCU`,
+  never `HKLM`), by the app's own code.
 - At login, show the widget ~6 s after start, restored to its last position, size and view.
+- At login it appears on top of the other windows **without taking the keyboard focus**, and is not always-on-top:
+  any window clicked afterwards covers it. One limit, accepted at step 2: a click in the window
+  that already had the focus does not bring it above the widget (Windows reorders windows when the focus moves). No
+  mouse hook or polling is used to work around it.
+- A window shown without the keyboard focus still gets the blur: the core tells it to look active (`WM_NCACTIVATE`)
+  before the hide-and-show wake-up. It never takes the focus.
 - Single instance: a second launch shows the running widget.
 
 ### 4.13 Motion
+
+**Pill ↔ widget (decided in step 2).** The window cannot grow smoothly: the page lags a resize by a few frames and
+the blur Windows draws over the whole window would show the gap. So it is a crossfade of the whole window through an
+invisible resize, driven by the Rust core (`shell/transition.rs`): the old view fades out as one card (blur, tint and
+content together, 140 ms, `cubic-bezier(.7,0,1,.5)`), the window is resized while fully transparent, the page draws
+the new view without an entry animation and reports that it has painted, and the new view fades in (220 ms,
+`cubic-bezier(.1,.9,.2,1)`). About 300 ms to open and 440 ms to close. With Windows "Animation effects" off there are
+no fades: the same invisible swap with a blank of about 60 to 80 ms. The window stays layered (`WS_EX_LAYERED`) and
+the blur stays engaged.
+
+**Hide and show** use the same approach. Hide (tray): fade out, then hide. Show (tray, second launch, the delayed
+login start): the window is shown fully transparent, the page draws the view and reports that it has painted, the
+glass is woken while it still cannot be seen, and it fades in. With animations off it simply hides, and appears when
+painted. A start by hand and dragging are not part of it.
+
+**Threading rule.** The main thread never waits for the page or for a worker. Worker threads never call window
+methods (each of those waits for the main thread) and never hold a lock while waiting; opacity changes are posted to
+the main thread. A request that arrives during a transition is queued (two tray clicks cancel each other) and applied
+when it ends; a transition is never started on top of another. A page that does not report "painted" within 400 ms is
+shown anyway and logged. (A lock held across a window call froze the app on rapid tray clicks, found in step 2.)
+
 
 `popIn .9s cubic-bezier(.2,.9,.25,1)` for the widget/pill appearing; `viewIn .45s` between views;
 `rowIn .5s` staggered; toasts slide in. Animate only `transform` and `opacity` (the mockup's
@@ -343,7 +402,7 @@ the blur). Respect Windows "reduce animations": no motion.
 | --- | --- | --- | --- |
 | 0 | **Setup:** `git init -b main`; scaffold Tauri 2 + Svelte 5 + TS + Vite (no SvelteKit) in this folder; neutral identifier; `.gitattributes` (`* text=auto eol=lf`); `.claude/agents` (section 8); `.claude/settings.json` (git `ask` rules + a post-edit hook running `cargo fmt` / `prettier`); CI workflow (section 7); MIT LICENSE; short README; copy `docs/design/mockup.dc.html` | main + chore-helper | `pnpm tauri dev` opens a blank window; CI green |
 | 1 | **Design system:** tokens for 4 themes, fonts (local subsets), base components (IconButton, Button, Input, Checkbox, Dropdown + floating layer, DatePicker, TimeList, Popover, Dialog, Scrollbar CSS, Toast) and a **gallery page** showing every component in every theme | ui-builder | I approve the gallery screenshots in all 4 themes |
-| 2 | **Window shell:** frameless transparent widget, Acrylic per theme, top-right default, drag, 8 resize handles, min/max, never hide on blur, pill mode in the same window, remembered rects, tray, autostart, single instance, login delay | core-engineer | Works on my PC; RAM measured (section 9) |
+| 2 | **Window shell:** frameless transparent widget, system acrylic with Windows' native rounded corner and an opaque fallback, top-right default, drag, 8 resize handles, min/max, never hide on blur, pill mode in the same window, remembered rects, tray, autostart, single instance, login delay | core-engineer | Works on my PC; RAM measured (section 9) |
 | 3 | **Data layer:** schema + migrations (calendars, events, exceptions, reminders, attachments, settings, note), typed commands, recurrence expansion (visible range only), time zones, validation, backups before migrations | core-engineer + test-engineer | Rust tests for recurrence, DST, all-day, multi-day, exceptions pass |
 | 4 | **Calendar UI:** header, segmented control, Month, Week, Day, footer, quick add | ui-builder + test-engineer | Pixel-checked against the mockup in 4 themes |
 | 5 | **Event editor** (4.6) | ui-builder + core-engineer | Create / edit / delete (one / series) / duplicate work; tests pass |
@@ -402,7 +461,7 @@ Use `/model opusplan` (Opus plans, Sonnet builds). Use plan mode for every step.
 | --- | --- |
 | Widget visible (app + WebView2 processes, private working set) | ≤ 150 MB |
 | Pill visible | ≤ 150 MB (same window, nothing extra) |
-| Hidden to tray for 10 min | WebView2 destroyed; core only ≤ 15 MB |
+| Hidden (tray only) | WebView2 kept alive; ≤ 150 MB, CPU ~0 % |
 | CPU while idle | ~0 % (no polling loops; reminder timer sleeps until the next reminder) |
 | Cold start to widget visible | ≤ 1.5 s on a 4 GB laptop |
 | Open/close dialogs, switch views | ≤ 100 ms, 60 fps |
@@ -412,13 +471,14 @@ How:
 - Load only the visible range (month ± 1) from SQLite; expand repeats only for that range.
 - Svelte stores scoped per view; no global re-render on every keystroke; debounce autosave.
 - Animate only `transform`/`opacity`; limit `backdrop-filter` to small popovers.
-- WebView2: when the window is hidden, call `TrySuspend` and lower the memory target; destroy the
-  WebView after 10 minutes hidden and recreate on demand (restore state from SQLite).
+- WebView2 stays alive while hidden (measured first; `TrySuspend` or the memory target are added only if hidden CPU or
+  RAM misses the target). Destroying the WebView after N minutes hidden is planned for a later version.
 - Fonts as local woff2 subsets; no icon libraries; no moment/lodash-style dependencies.
 - The reminder scheduler is a single Rust task that sleeps until the next due reminder
   (recomputed on data change, wake from sleep and time-zone/clock change).
 - Measure in Task Manager → Details (private working set) including `msedgewebview2.exe` children,
   and report numbers at steps 2, 4, 9 and 11.
+- Report the idle RAM of the **release exe** at every step.
 
 ---
 
@@ -428,3 +488,12 @@ Every feature in sections 4.1–4.13 works and matches the mockup in all four th
 the "Not in v1" list was built; all checks in section 7 pass; the budget in section 9 is met on a
 4 GB Windows 10 laptop and on my PC; the installer installs, upgrades (keeping data) and
 uninstalls cleanly; I approved every step.
+
+Required checks before release:
+
+- [ ] **Memory:** the widget measured 146–165 MB on this PC (2560×1600 at 150 %) and grew over 50 open/close round
+  trips. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
+  decide the final budget.
+- [ ] **The 8-hour soak test.**
+- [ ] **Reinstall:** uninstall removes the startup value but keeps the settings, so after a reinstall "Launch at
+  login" stays off. Decide whether a reinstall should turn it on again, and check what an upgrade install does.

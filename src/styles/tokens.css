@@ -74,6 +74,23 @@
   --font: 'Noto Serif JP', 'Yu Mincho', 'Batang', serif;
 }
 
+/* Opaque tint, used instead of the native glass when it is not engaged (Windows 10, transparency effects off,
+   or the backdrop failed its check). The Japanese theme keeps its paper highlight. */
+.th-glass[data-glass='off'] {
+  --glass: rgba(30, 34, 66, 0.96);
+}
+.th-white[data-glass='off'] {
+  --glass: rgba(255, 255, 255, 0.96);
+}
+.th-black[data-glass='off'] {
+  --glass: rgba(14, 14, 17, 0.97);
+}
+.th-washi[data-glass='off'] {
+  --glass:
+    radial-gradient(120% 90% at 8% 0%, rgba(255, 252, 244, 0.6), transparent 55%),
+    rgba(242, 234, 219, 0.98);
+}
+
 /* Accent: user setting (default #0b6fe8); the Japanese theme forces vermilion. */
 .th-glass,
 .th-white,

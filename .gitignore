@@ -29,3 +29,6 @@ test-results/
 /overlay/
 /focus-shots/
 /mockup-shots/
+/dist-test/
+/spike-shots/
+/devtools-out/

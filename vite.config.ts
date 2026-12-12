@@ -8,7 +8,9 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    watch: { ignored: ['**/src-tauri/**'] },
+    // devtools-out/ holds gigabytes of scratch from the real-window checks: watching it made the first e2e pages
+    // time out.
+    watch: { ignored: ['**/src-tauri/**', '**/devtools-out/**'] },
   },
   build: { target: 'es2022', chunkSizeWarningLimit: 150 },
 });

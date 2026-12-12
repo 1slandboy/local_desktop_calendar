@@ -11,6 +11,8 @@
     accent,
     class: className = '',
     toasts = true,
+    glass,
+    radius,
     children,
   }: {
     theme?: ThemeName;
@@ -18,6 +20,10 @@
     class?: string;
     /** Render the toast host (turn off for secondary roots such as the gallery toolbar). */
     toasts?: boolean;
+    /** "off" draws the opaque tint instead of the native glass (Windows 10, transparency off, backdrop failed). */
+    glass?: 'on' | 'off';
+    /** CSS radius of the window corners in logical px. */
+    radius?: number;
     children: Snippet;
   } = $props();
 </script>
@@ -28,7 +34,9 @@
   class="theme-root th-{theme} {className}"
   data-theme-root
   data-theme={theme}
+  data-glass={glass}
   style:--accent-user={accent}
+  style:--window-radius={radius === undefined ? undefined : `${radius}px`}
 >
   {@render children()}
   <div class="layer dialog-layer" data-layer="dialog"></div>

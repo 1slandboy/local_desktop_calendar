@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Desktop Glass Calendar (test build)",
+  "identifier": "app.desktopglasscalendar.test",
+  "app": {
+    "security": {
+      "capabilities": [
+        "default",
+        {
+          "identifier": "test-hooks",
+          "description": "Test builds only: the test visibility command.",
+          "windows": ["widget"],
+          "permissions": ["allow-test-set-visibility"]
+        }
+      ]
+    }
+  }
+}

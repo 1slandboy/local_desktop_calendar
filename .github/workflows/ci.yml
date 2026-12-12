@@ -28,6 +28,9 @@ jobs:
         working-directory: src-tauri
       - run: cargo clippy --all-targets -- -D warnings
         working-directory: src-tauri
+      - name: Clippy for the test build (test-hooks feature)
+        run: cargo clippy --all-targets --features test-hooks -- -D warnings
+        working-directory: src-tauri
       - run: cargo test
         working-directory: src-tauri
       - run: cargo audit
@@ -35,6 +38,8 @@ jobs:
       - run: cargo deny check
         working-directory: src-tauri
       - run: pnpm tauri build
+      - name: Release build contains no test hooks
+        run: node scripts/check-release-hooks.mjs
       - name: Installer size (<= 10 MB)
         shell: pwsh
         run: |
