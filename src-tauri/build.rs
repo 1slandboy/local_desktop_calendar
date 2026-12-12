@@ -5,6 +5,19 @@ const COMMANDS: &[&str] = &[
     "expand",
     "set_theme",
     "transition_ready",
+    "data_status",
+    "list_occurrences",
+    "get_event",
+    "create_event",
+    "update_event",
+    "delete_event",
+    "delete_occurrence",
+    "list_calendars",
+    "set_calendar_hidden",
+    "get_calendar_reminders",
+    "set_calendar_reminders",
+    "get_settings",
+    "set_settings",
 ];
 /// Test builds add the visibility command (permission in the test build's own capability).
 const TEST_COMMANDS: &[&str] = &[
@@ -14,6 +27,19 @@ const TEST_COMMANDS: &[&str] = &[
     "set_theme",
     "transition_ready",
     "test_set_visibility",
+    "data_status",
+    "list_occurrences",
+    "get_event",
+    "create_event",
+    "update_event",
+    "delete_event",
+    "delete_occurrence",
+    "list_calendars",
+    "set_calendar_hidden",
+    "get_calendar_reminders",
+    "set_calendar_reminders",
+    "get_settings",
+    "set_settings",
 ];
 
 /// "2026-12-12 02:41 UTC" from the clock (no date crate needed).

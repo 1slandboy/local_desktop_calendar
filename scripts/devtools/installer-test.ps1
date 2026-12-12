@@ -1,13 +1,16 @@
 # Installs the real release installer for the current user, runs the installed app once, switches "Launch at login"
 # through the tray menu, then uninstalls, and checks the registry after every step in BOTH the user's hive (HKCU) and
 # the machine-wide one (HKLM): the app must only ever write HKCU. Nothing is deleted by this script (the uninstaller
-# is the thing being tested) and it does not touch the data folder itself; the data folder must survive the uninstall.
-#   powershell -File scripts/devtools/installer-test.ps1 -Installer <path-to-setup.exe> [-DataFolderName <identifier>]
-# With the installer of a build that has its own identifier, -DataFolderName points at that build's data folder: a
-# folder that does not exist yet makes this a fresh install (first-run "Launch at login"), and the real data folder is
-# never involved.
-param([Parameter(Mandatory)][string]$Installer, [string]$DataFolderName = 'app.desktopglasscalendar')
+# is the thing being tested) and it does not touch the data folder itself; the data folder and the database must survive
+# the uninstall (a silent uninstall leaves "Delete app data" unticked, as the dialog does by default).
+#   pnpm build:measure --bundle
+#   powershell -File scripts/devtools/installer-test.ps1 -Installer <path-to-that-setup.exe>
+# Only installers of a .test.dev / .test build are meant for this: the real data folder is never involved. A data folder
+# that does not exist yet makes it a fresh install (first-run "Launch at login").
+param([Parameter(Mandatory)][string]$Installer, [string]$DataFolderName = 'app.desktopglasscalendar.test.dev')
 $ErrorActionPreference = 'Stop'
+if ($DataFolderName -notmatch '\.test(\.dev)?$') { throw "refusing to use '$DataFolderName': tests only use .test / .test.dev data folders" }
+if ((Get-Item $Installer).Name -notmatch 'test') { throw "refusing to install '$Installer': build it with pnpm build:measure --bundle" }
 $valueName = 'Desktop Glass Calendar'
 $runSub = 'Software\Microsoft\Windows\CurrentVersion\Run'
 $approvedSub = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
@@ -25,6 +28,15 @@ function Get-UninstallEntries {
     Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like "*$valueName*" }
 }
 function Assert([string]$name, [bool]$ok) { if ($ok) { Write-Host "PASS  $name" } else { Write-Host "FAIL  $name"; $script:failed++ } }
+
+# Every build shares the Run value name, the InstallDir marker and these registry keys with the real app, so this test
+# must not run over an existing installation: it would rewrite and then remove the real app's startup settings.
+$found = @()
+if (Get-Value 'HKCU' $runSub) { $found += 'the Run value' }
+if (Get-Value 'HKCU' $approvedSub) { $found += 'the StartupApproved value' }
+if (Get-Marker) { $found += 'the InstallDir marker' }
+if (Get-UninstallEntries) { $found += 'an uninstall entry' }
+if ($found) { throw "refusing to run: Desktop Glass Calendar already has $($found -join ', ') on this PC. Uninstall it first." }
 
 function Show-State([string]$title) {
   Write-Host "`n=== $title"
@@ -110,4 +122,5 @@ Assert 'uninstall: no Run value or StartupApproved in HKCU' (-not (Get-Value 'HK
 Assert-NothingInHklm 'uninstall'
 Assert 'uninstall: marker, entry and install folder gone' (-not (Get-Marker) -and -not (Get-UninstallEntries) -and -not (Test-Path (Get-InstallDir)))
 Assert 'uninstall: data folder kept' (Test-Path $settings)
+Assert 'uninstall: database kept' (Test-Path (Join-Path $dataDir 'calendar.db'))
 if ($script:failed) { Write-Host "`n$($script:failed) check(s) FAILED"; exit 1 } else { Write-Host "`nall installer checks passed" }

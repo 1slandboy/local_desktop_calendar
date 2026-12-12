@@ -1,5 +1,6 @@
 //! Desktop Glass Calendar core.
 
+pub mod data;
 pub mod shell;
 
 #[cfg(target_os = "windows")]
@@ -58,6 +59,19 @@ fn run_app() {
         shell::commands::expand,
         shell::commands::set_theme,
         shell::commands::transition_ready,
+        data::commands::data_status,
+        data::commands::list_occurrences,
+        data::commands::get_event,
+        data::commands::create_event,
+        data::commands::update_event,
+        data::commands::delete_event,
+        data::commands::delete_occurrence,
+        data::commands::list_calendars,
+        data::commands::set_calendar_hidden,
+        data::commands::get_calendar_reminders,
+        data::commands::set_calendar_reminders,
+        data::commands::get_settings,
+        data::commands::set_settings,
     ]);
     #[cfg(feature = "test-hooks")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -67,6 +81,19 @@ fn run_app() {
         shell::commands::set_theme,
         shell::commands::transition_ready,
         shell::commands::test_set_visibility,
+        data::commands::data_status,
+        data::commands::list_occurrences,
+        data::commands::get_event,
+        data::commands::create_event,
+        data::commands::update_event,
+        data::commands::delete_event,
+        data::commands::delete_occurrence,
+        data::commands::list_calendars,
+        data::commands::set_calendar_hidden,
+        data::commands::get_calendar_reminders,
+        data::commands::set_calendar_reminders,
+        data::commands::get_settings,
+        data::commands::set_settings,
     ]);
 
     builder
@@ -86,6 +113,10 @@ fn run_app() {
             }
             let changed = shell::autostart::first_run_default(&mut settings);
             app.manage(controller::Shell::new(data_dir.clone(), settings.clone()));
+            // The database opens on its own thread; the window does not wait for it (BUILD_V1.md 4.14).
+            let data = data::Data::opening();
+            app.manage(data.clone());
+            data::commands::open_in_background(&handle, data_dir.clone(), data);
             if changed {
                 let _ = shell::settings::save(&shell::settings::path_in(&data_dir), &settings);
             }

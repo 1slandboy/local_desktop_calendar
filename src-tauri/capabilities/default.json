@@ -12,6 +12,19 @@
     "allow-collapse",
     "allow-expand",
     "allow-set-theme",
-    "allow-transition-ready"
+    "allow-transition-ready",
+    "allow-data-status",
+    "allow-list-occurrences",
+    "allow-get-event",
+    "allow-create-event",
+    "allow-update-event",
+    "allow-delete-event",
+    "allow-delete-occurrence",
+    "allow-list-calendars",
+    "allow-set-calendar-hidden",
+    "allow-get-calendar-reminders",
+    "allow-set-calendar-reminders",
+    "allow-get-settings",
+    "allow-set-settings"
   ]
 }

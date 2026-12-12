@@ -37,9 +37,18 @@ jobs:
         working-directory: src-tauri
       - run: cargo deny check
         working-directory: src-tauri
+      # The runtime half of the hook check launches this build (release code, .test.dev identifier), never the real exe.
+      - name: Release build under the test identifier
+        shell: pwsh
+        run: |
+          pnpm build:measure
+          Copy-Item src-tauri/target/release/desktop-glass-calendar.exe "$env:RUNNER_TEMP/measure.exe"
+        env:
+          DGC_TEST_TARGET: src-tauri/target
       - run: pnpm tauri build
       - name: Release build contains no test hooks
-        run: node scripts/check-release-hooks.mjs
+        run: node scripts/check-release-hooks.mjs --runtime-exe "$env:RUNNER_TEMP/measure.exe"
+        shell: pwsh
       - name: Installer size (<= 10 MB)
         shell: pwsh
         run: |

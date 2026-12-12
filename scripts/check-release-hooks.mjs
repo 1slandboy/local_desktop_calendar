@@ -1,11 +1,14 @@
 // Fails when the RELEASE build contains test hooks (BUILD_V1.md: test hooks only in test builds).
 //
-//   node scripts/check-release-hooks.mjs                 check the release exe
+//   node scripts/check-release-hooks.mjs                 scan the release exe, launch the measure build
+//   node scripts/check-release-hooks.mjs --runtime-exe <exe>   launch this one instead (must be a .test build)
 //   node scripts/check-release-hooks.mjs --static-only   skip launching the app
 //   node scripts/check-release-hooks.mjs --expect-hooks <test-exe>   self-test: the TEST build must be flagged
 //
 // Static: the exe must not contain any test-hook marker string. Runtime: launched with a WebView2
-// remote-debugging port requested through the environment, the app must NOT open that port.
+// remote-debugging port requested through the environment, the app must NOT open that port. The real release exe is
+// never launched (it would open the real data folder): the runtime part uses `pnpm build:measure`, the same code
+// under the .test.dev identifier.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -13,13 +16,20 @@ import { createConnection } from 'node:net';
 const args = process.argv.slice(2);
 const expectHooks = args.includes('--expect-hooks');
 const staticOnly = args.includes('--static-only');
+const runtimeArg = args.includes('--runtime-exe')
+  ? args[args.indexOf('--runtime-exe') + 1]
+  : undefined;
 const exeArg =
   args.find((a, i) => i > 0 && args[i - 1] === '--expect-hooks') ??
-  args.find((a) => a.endsWith('.exe'));
+  args.find((a) => a.endsWith('.exe') && a !== runtimeArg);
 const exe = exeArg ?? 'src-tauri/target/release/desktop-glass-calendar.exe';
 
 // Strings that exist only when the `test-hooks` feature is compiled in.
 const MARKERS = ['DGC_TEST_', 'test_set_visibility', 'allow-test-set-visibility', '--data-dir'];
+
+const runtimeExe =
+  runtimeArg ??
+  (expectHooks ? exe : 'src-tauri/target-test-measure/release/desktop-glass-calendar.exe');
 
 const problems = [];
 const notes = [];
@@ -79,12 +89,20 @@ async function portOpen(port) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 if (!staticOnly) {
+  if (!existsSync(runtimeExe)) {
+    console.error(`Executable for the runtime check not found: ${runtimeExe} (pnpm build:measure)`);
+    process.exit(2);
+  }
+  if (!readFileSync(runtimeExe).includes('app.desktopglasscalendar.test')) {
+    console.error(`Refusing to launch ${runtimeExe}: it would use the real data folder`);
+    process.exit(2);
+  }
   const port = 9990;
   const env = {
     ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
   };
-  const app = spawn(exe, [], { env, stdio: 'ignore' });
+  const app = spawn(runtimeExe, [], { env, stdio: 'ignore' });
   let exited = null;
   app.on('exit', (code) => (exited = code));
   let open = false;
@@ -98,9 +116,8 @@ if (!staticOnly) {
   await sleep(expectHooks ? 0 : 3000); // give a release build time to (wrongly) open it
   if (!open && exited === null) open = await portOpen(port);
   if (exited !== null) {
-    notes.push(
-      `runtime: SKIPPED, the app exited early (code ${exited}); only the static scan applies`,
-    );
+    // Not a pass: usually a test-dev copy is still running and single instance handed it the launch.
+    problems.push(`runtime: the app exited early (code ${exited}), so the check did not run`);
   } else {
     notes.push(
       `runtime: debug port ${open ? 'OPEN' : 'closed'} although the environment asked for it`,

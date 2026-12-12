@@ -24,6 +24,18 @@ tauri = { version = "2.13.0", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
+# SQLite, built from source (no system library); `backup` for the online backup API. No default features: no
+# statement cache, no wasm FFI.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup"] }
+# Dates, times and IANA zones. The zone database is always bundled into the exe (no lookups on disk), so every PC and
+# every test run uses the same rules.
+jiff = { version = "1", default-features = false, features = [
+  "std",
+  "tz-system",
+  "tz-fat",
+  "tzdb-bundle-always",
+  "perf-inline",
+] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [

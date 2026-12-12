@@ -67,7 +67,8 @@ const peak = Math.max(...results.map((r) => r.privateMB));
 console.log(`\npeak ${peak} MB (budget 150 MB): ${peak <= 150 ? 'OK' : 'OVER BUDGET'}`);
 
 if (args.includes('--release')) {
-  const rel = resolve('src-tauri/target/release/desktop-glass-calendar.exe');
+  // Never the real release exe: it would open the real data folder.
+  const rel = resolve('src-tauri/target-test-measure/release/desktop-glass-calendar.exe');
   const child = spawn(rel, [], { stdio: 'ignore' });
   try {
     await sleep(3000);

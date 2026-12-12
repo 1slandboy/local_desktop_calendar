@@ -1,11 +1,13 @@
-// RAM and idle CPU of the REAL release exe (no test hooks, no debug port) in each state, before and after a run of
+// RAM and idle CPU of the release build (`pnpm build:measure`: no test hooks, no debug port, the .test.dev
+// identifier so the real data folder is never opened) in each state, before and after a run of
 // pill <-> widget switches. The release exe cannot be told what to do, so it is driven like a person would:
 //   widget -> pill: the window's close request (the X button / Alt+F4),
 //   pill -> widget: a second launch (what the Start menu does),
 //   widget/pill -> hidden and back: the tray icon's left click.
-// It uses the app's normal data folder (the release exe has no --data-dir). No screenshots, no pixel reads.
+// It uses the .test.dev data folder (a release build has no --data-dir). No screenshots, no pixel reads.
 //   node scripts/devtools/measure-release.mjs [--switches 50]
 import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { sleep, until, winctl } from './harness.mjs';
 
@@ -13,7 +15,11 @@ const args = process.argv.slice(2);
 const N = Number(args.includes('--switches') ? args[args.indexOf('--switches') + 1] : 50);
 const opt = (name) =>
   args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : undefined;
-const EXE = resolve(opt('exe') ?? 'src-tauri/target/release/desktop-glass-calendar.exe');
+const EXE = resolve(
+  opt('exe') ?? 'src-tauri/target-test-measure/release/desktop-glass-calendar.exe',
+);
+if (!readFileSync(EXE).includes('app.desktopglasscalendar.test'))
+  throw new Error(`refusing to launch ${EXE}: it would use the real data folder`);
 const PS = resolve('scripts/devtools/proc-stats.ps1');
 const stats = (pid) =>
   JSON.parse(

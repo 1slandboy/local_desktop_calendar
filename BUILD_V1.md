@@ -64,8 +64,8 @@ and busy/free fields, Google/Outlook sync, any network feature except a later up
 | Styling | Plain CSS + design tokens (CSS custom properties) | No UI kit, no Tailwind, no icon packs (inline SVG icons) |
 | Window glass | DWM system acrylic through `DwmSetWindowAttribute` (Windows 11), Windows' native rounded corner, automatic fallback to an opaque theme tint | Tint per theme. `window-vibrancy` is not used (spike: its blur only works while the window is active) |
 | Data | SQLite via `rusqlite` (bundled), numbered migrations | WAL mode, transactional writes |
-| Recurrence | `rrule` crate (RFC 5545) | Store the rule; expand only the visible range |
-| Time | `chrono` + `chrono-tz` | Store UTC + IANA zone; display in the **system** time zone |
+| Recurrence | Our own expansion of the RFC 5545 subset the editor offers (4.14) | Store the rule; expand only the visible range |
+| Time | `jiff` (bundled IANA database) | Store local time + IANA zone, UTC as a derived copy; display in the **system** time zone. `chrono`, `chrono-tz` and `rrule` are banned in `deny.toml` (unmaintained) |
 | Notifications | Rust scheduler in the core + Windows toasts (see step 9) | Fire even when the widget is hidden |
 | Plugins | tray, single-instance, notification. Launch at login is our own code that writes only the `HKCU` `Run` value (no autostart plugin: its library tries the machine-wide `HKLM` key first) | Add others only with my approval |
 | Tests | `cargo test`, Vitest + Svelte Testing Library, Playwright (UI in browser) | |
@@ -82,9 +82,12 @@ and busy/free fields, Google/Outlook sync, any network feature except a later up
   (no remote scripts, no `unsafe-eval`). No `opener` plugin unless a feature needs it.
 - **Windows:** one main window (`widget`), frameless, transparent, `skipTaskbar`, not
   always-on-top, created at start. It never hides when it loses focus.
-- **Persisted UI state** (SQLite `settings` table): widget rect, pill position, current view,
-  selected date, theme, accent, hidden calendars, per-calendar defaults, Tasks note HTML.
-- **Times:** store `start_utc`, `end_utc`, `tz_start`, `tz_end` (IANA) plus `all_day`.
+- **Persisted UI state:** window placement (widget rect, pill position), the last shown state and the theme stay in
+  `window.json` (the window needs them before the database opens, and a damaged database then cannot stop it
+  appearing). Everything else is in SQLite: current view, selected date, accent (`settings`), hidden calendars and
+  per-calendar defaults (calendar tables), Tasks note HTML (`note`). (Decided at step 3.)
+- **Times:** store the local start and end with `tz_start`, `tz_end` (IANA) as the truth, plus `start_utc` and
+  `end_utc` as derived copies, plus `all_day`. A change in a country's time rules then keeps the clock time.
   All-day events store dates only and ignore time zones. Display everything in the PC's system
   time zone (the mockup's fixed "Seoul" was a prototype shortcut; do not hard-code a zone).
 - **"Today"** is the real clock. The greeting line is dynamic ("Good morning / afternoon / evening ·
@@ -371,6 +374,44 @@ shown anyway and logged. (A lock held across a window call froze the app on rapi
 `rowIn .5s` staggered; toasts slide in. Animate only `transform` and `opacity` (the mockup's
 `filter: blur()` in popIn is allowed only if it stays 60 fps on integrated graphics; otherwise drop
 the blur). Respect Windows "reduce animations": no motion.
+
+### 4.14 Data layer (decided at step 3)
+
+- **The `chrono` line in `Cargo.lock`** is expected and `chrono` is never built. Tauri's `tauri-utils` uses
+  `serde_with`, which names `chrono` as an optional feature, and Cargo lists such a crate in the lock file even when
+  the feature is off (every `serde_with` 3.x does this). `deny.toml` bans `chrono`, `chrono-tz` and `rrule`, so
+  `cargo deny` fails if one is ever built. `cargo audit` reads the lock file, so it keeps warning that `chrono` is
+  unmaintained; that is a warning, not a failure.
+
+- **Files** (in `%LOCALAPPDATA%\app.desktopglasscalendar\`): `calendar.db`, `backups\`, `attachments\<event-id>\`.
+  Tests and measurements use only temporary folders or builds with the `.test` / `.test.dev` identifiers.
+- **Durability:** WAL, `synchronous=FULL`, foreign keys on, one transaction per change, all database work off the main
+  thread.
+- **Damaged or missing database:** `quick_check` at start. A damaged file is renamed and kept (never deleted), the
+  newest good backup is restored, and `app.log` says so. A missing or empty `calendar.db` with backups present is
+  treated the same way. If a good backup exists but cannot be restored (for example a full disk), no empty database is
+  created; the next start tries again. Nothing is pruned on a start that recovered. A visible message comes with the
+  calendar UI (step 4).
+- **Database from a newer version:** the app refuses to open it. It only reads the version number, straight from the
+  database header and the WAL file without SQLite (even a read-only SQLite connection can create a `-shm` file), and
+  closes them. Nothing is created or written, backed up, restored or renamed; data commands return an error; the
+  window and tray still work; `app.log` records both version numbers. Step 4 shows a message.
+- **Migrations:** numbered SQL files built into the app, tracked with `user_version`, each in one transaction, forward
+  only, always after a backup.
+- **Backups:** SQLite's backup function, checked after writing; before every migration, and one a day at start (written
+  after the database is ready, so it never delays it), keeping the last 7 daily ones and 3 per version from before
+  migrations. Backups from a newer app version are never removed. They cover the database only (not attachments) and do not protect against a failed disk.
+- **Uninstaller:** "Delete app data" is unticked by default (ticking it also deletes the backups).
+- **Repeats** (RFC 5545 rules): daily, weekly, monthly, yearly; every N; weekdays for weekly (weeks start on Sunday,
+  as in the mockup); ends never, on a date (inclusive) or after N times. The start is always the first occurrence.
+  Deleted occurrences still count towards "after N times".
+  - **Monthly on the 29th, 30th or 31st skips the months that do not have that date** (as dateutil, Google and Apple
+    do); it is never moved to the last day. Yearly on 29 February likewise happens only in leap years.
+  - A time that does not exist on a day (clocks jump forward) moves forward by the gap; a time that happens twice
+    takes the earlier one. Each occurrence keeps the first one's exact duration.
+- **Editing a series:** Save changes the whole series; "Delete this one" removes one occurrence. **Changing the start
+  (date, time, time zone or All day) or the repeat rule clears the series' deleted occurrences.** The UI must warn
+  before such a save when the series has any (the core reports how many); build the warning with the event editor.
 
 ---
 

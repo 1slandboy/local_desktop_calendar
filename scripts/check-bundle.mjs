@@ -3,13 +3,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 const LIMIT = 150 * 1024;
-// Dev-only tooling must never ship: the component gallery and the mockup overlay.
+// Dev-only tooling must never ship: the component gallery, the mockup overlay and the core stand-in (src/lib/mock.ts).
 const DEV_ONLY = [
   'Mockup screenshot',
   'Design system ·',
   'sheet-glass',
   'data-testid',
   'createObjectURL',
+  'dgc-mock-api',
 ];
 const dir = 'dist/assets';
 const total = readdirSync(dir)

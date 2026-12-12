@@ -17,6 +17,7 @@
     "gallery:app": "tauri dev --config src-tauri/tauri.gallery.conf.json",
     "build:testexe": "node scripts/build-test-exe.mjs",
     "build:testdev": "node scripts/build-test-exe.mjs --dev",
+    "build:measure": "node scripts/build-test-exe.mjs --measure",
     "check:release-hooks": "node scripts/check-release-hooks.mjs"
   },
   "devDependencies": {

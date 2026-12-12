@@ -18,6 +18,11 @@ multiple-versions = "allow"
 # The app is local-only: no accounts, no cloud, no telemetry (README). An HTTP or TLS client in the tree would be a
 # network path, so these are banned outright.
 deny = [
+  # Unmaintained date libraries (BUILD_V1.md section 2: jiff replaced them). `chrono` still has a line in Cargo.lock
+  # because `serde_with` (used by tauri-utils) names it as an optional feature; this ban fails if it is ever built.
+  { crate = "chrono" },
+  { crate = "chrono-tz" },
+  { crate = "rrule" },
   { crate = "reqwest" },
   { crate = "hyper" },
   { crate = "hyper-util" },
