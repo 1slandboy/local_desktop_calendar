@@ -4,7 +4,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { createMockApi, initialFromUrl } from './mock';
+import { createMockApi, initialFromUrl, mockOptionsFromUrl } from './mock';
 
 /** The eight resize directions of a frameless window. */
 export type ResizeDirection =
@@ -171,6 +171,8 @@ export interface Recovery {
   keptAs: string | null;
   /** The restored backup, or null when the app started with an empty database. */
   restoredFrom: string | null;
+  /** When the restored backup was made ('YYYY-MM-DDTHH:MM', local), if the core knows. */
+  restoredAt: string | null;
 }
 
 export type DataStatus =
@@ -279,4 +281,6 @@ const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 /** In a production build `import.meta.env.DEV` is false, so the mock below is never referenced and its module is
  * left out of the bundle (scripts/check-bundle.mjs fails if it ever ships). */
 export const api: Api =
-  inTauri || !import.meta.env.DEV ? tauriApi : createMockApi(initialFromUrl());
+  inTauri || !import.meta.env.DEV
+    ? tauriApi
+    : createMockApi(initialFromUrl(), mockOptionsFromUrl());

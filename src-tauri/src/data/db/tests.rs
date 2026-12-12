@@ -602,17 +602,59 @@ fn queries_refuse_bad_ranges_and_stay_bounded() {
     let list = list_occurrences(&c, "2199-01-01", "2199-12-31", &tz("UTC")).unwrap();
     assert_eq!(list.occurrences.len(), 365 + 365);
     assert!(t.elapsed() < std::time::Duration::from_secs(2));
-    // The per-query cap.
+    // The per-query cap: the series that crosses it is left out whole.
     let capped = list_occurrences_in(
         &c,
         parse_date("2199-01-01").unwrap(),
         parse_date("2199-12-31").unwrap(),
         &tz("UTC"),
-        100,
+        400,
     )
     .unwrap();
-    assert_eq!(capped.occurrences.len(), 100);
+    assert_eq!(capped.occurrences.len(), 365);
     assert!(capped.truncated);
+}
+
+#[test]
+fn the_cap_drops_whole_events_newest_first() {
+    let mut c = conn();
+    let daily = |start: &str, n: u32| {
+        let mut input = all_day(start, start);
+        input.repeat = repeat(Freq::Daily, 1, Some(n));
+        input
+    };
+    let first = create_event(&mut c, &daily("2026-12-01", 5)).unwrap();
+    let second = create_event(&mut c, &all_day("2026-12-03", "2026-12-03")).unwrap();
+    let crossing = create_event(&mut c, &daily("2026-12-01", 10)).unwrap();
+    let newer = create_event(&mut c, &all_day("2026-12-02", "2026-12-02")).unwrap();
+    let list = |max: usize| {
+        list_occurrences_in(
+            &c,
+            parse_date("2026-12-01").unwrap(),
+            parse_date("2026-12-31").unwrap(),
+            &tz("UTC"),
+            max,
+        )
+        .unwrap()
+    };
+    // 5 + 1 fit; the 10-day series would cross 8, so it and everything newer are left out whole.
+    let capped = list(8);
+    assert!(capped.truncated);
+    let mut ids: Vec<_> = capped.occurrences.iter().map(|o| o.event_id).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids, [first.id, second.id]);
+    assert_eq!(capped.occurrences.len(), 6);
+    assert!(
+        capped
+            .occurrences
+            .iter()
+            .all(|o| o.event_id != crossing.id && o.event_id != newer.id)
+    );
+    // Exactly at the limit nothing is cut.
+    let full = list(17);
+    assert!(!full.truncated);
+    assert_eq!(full.occurrences.len(), 17);
 }
 
 #[test]

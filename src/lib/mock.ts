@@ -10,6 +10,7 @@ import type {
   Calendar,
   CalendarEvent,
   DataError,
+  DataStatus,
   EventInput,
   Occurrence,
   Repeat,
@@ -100,7 +101,91 @@ const MOCK_COLORS = [
   '#ff8fc8',
 ];
 
-function mockData() {
+/** Test states for the browser, chosen in the URL: ?seed=1&data=recovered|newer|failed&truncated=1 */
+export interface MockOptions {
+  seed?: boolean;
+  data?: 'recovered' | 'newer' | 'failed';
+  truncated?: boolean;
+}
+
+export function mockOptionsFromUrl(): MockOptions {
+  const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+  const data = q.get('data');
+  return {
+    seed: q.get('seed') === '1',
+    data: data === 'recovered' || data === 'newer' || data === 'failed' ? data : undefined,
+    truncated: q.get('truncated') === '1',
+  };
+}
+
+const MOCK_STATUS: Record<NonNullable<MockOptions['data']>, DataStatus> = {
+  recovered: {
+    state: 'ready',
+    recovery: {
+      cause: 'damaged',
+      keptAs: 'calendar.db.damaged-20261130-084200',
+      restoredFrom: 'daily-2026-11-29.db',
+      restoredAt: '2026-11-29T18:30',
+    },
+  },
+  newer: { state: 'newerVersion', found: 9, supported: 1 },
+  failed: { state: 'failed' },
+};
+
+/** Fictional events around November 2026: [day, title, calendar, start, end, extras]. No start: all-day. */
+type Seed = [string, string, number, string?, string?, Partial<EventInput>?];
+const SEED: Seed[] = [
+  ['11-01', 'Brunch with neighbours', 3],
+  ['11-01', 'Plan the week', 1],
+  ['11-02', 'Client meeting', 1],
+  ['11-03', 'Visit the post office', 4],
+  ['11-03', 'Pack boxes', 3],
+  ['11-03', 'Finish report', 1],
+  ['11-04', 'Buy a gift', 2],
+  ['11-04', 'Pick up documents', 4, '11:00', '11:30'],
+  ['11-04', 'Checkup', 2, '15:00', '16:00', { location: 'Health centre' }],
+  ['11-06', 'Project kickoff', 1, '10:00', '11:00', { location: 'Room 4' }],
+  ['11-09', 'New project planning', 1, undefined, undefined, { end: '2026-11-11' }],
+  ['11-10', 'Work session', 1, '09:00', '12:00'],
+  ['11-12', 'Reunion dinner', 2],
+  ['11-17', 'Coffee with a friend', 2, '14:00', '15:00'],
+  ['11-20', 'Planning meeting', 1],
+  ['11-20', 'Send invoice', 1],
+  ['11-20', 'Start journaling', 2],
+  ['11-20', 'Water the plants', 2, '18:00', '18:30'],
+  ['11-24', 'Quarterly review', 1, '09:00', '15:00', { end: '2026-11-26T15:00' }],
+  ['11-28', 'Online course', 2],
+  ['11-29', 'Finish video edit', 2],
+  ['11-30', 'Month-end review', 1],
+  [
+    '11-30',
+    'Team stand-up',
+    1,
+    '09:30',
+    '09:45',
+    { location: 'Video call', repeat: { freq: 'weekly' } },
+  ],
+  ['11-30', 'Lunch with Sam', 2, '12:30', '13:30', { location: 'Corner cafe' }],
+  ['11-30', 'Night train', 4, '22:00', '06:30', { end: '2026-12-01T06:30' }],
+  ['12-02', 'Dentist', 2, '10:00', '10:45'],
+  ['12-04', 'Family dinner', 3, '19:00', '21:00'],
+  ['12-07', 'Holiday market', 3],
+  ['12-11', 'Renew parking permit', 4],
+];
+
+function seedInput([day, title, calendarId, from, to, extra]: Seed): EventInput {
+  const date = `2026-${day}`;
+  return {
+    calendarId,
+    title,
+    allDay: !from,
+    start: from ? `${date}T${from}` : date,
+    end: to ? `${date}T${to}` : date,
+    ...extra,
+  };
+}
+
+function mockData(options: MockOptions = {}) {
   const calendars: Calendar[] = [
     ['Work', '#6ec1ff'],
     ['Personal', '#6fe3a0'],
@@ -124,6 +209,10 @@ function mockData() {
     throw { kind, message } satisfies DataError;
   };
   const changed = (which: 'events' | 'calendars') => listeners[which].forEach((h) => h());
+  const closedDatabase = () => {
+    if (options.data === 'newer' || options.data === 'failed')
+      fail('unavailable', 'The calendar could not be opened.');
+  };
   const calendar = (id: number) =>
     calendars.find((c) => c.id === id) ?? fail('notFound', 'That calendar does not exist.');
   const event = (id: number) => events.get(id) ?? fail('notFound', 'That event no longer exists.');
@@ -191,8 +280,10 @@ function mockData() {
     | 'startDragging'
     | 'startResizeDragging'
   > = {
-    dataStatus: async () => ({ state: 'ready', recovery: null }),
+    dataStatus: async () =>
+      options.data ? MOCK_STATUS[options.data] : { state: 'ready', recovery: null },
     listOccurrences: async (from, to) => {
+      closedDatabase();
       if (to < from) fail('invalid', 'The range ends before it starts.');
       const rangeStart = dayNum(from) * 1440;
       const rangeEnd = (dayNum(to) + 1) * 1440;
@@ -245,7 +336,7 @@ function mockData() {
           a.start.localeCompare(b.start) ||
           a.eventId - b.eventId,
       );
-      return { occurrences, truncated: false, timeZone: 'UTC' };
+      return { occurrences, truncated: options.truncated ?? false, timeZone: 'UTC' };
     },
     getEvent: async (id) => view(event(id)),
     createEvent: async (input) => {
@@ -320,11 +411,13 @@ function mockData() {
     onCalendarsChanged: subscribe(listeners.calendars),
     onSettingsChanged: subscribe(settingsListeners),
   };
+  // The same path as a created event; the map is filled before anything asks for it.
+  if (options.seed) for (const s of SEED) void data.createEvent(seedInput(s));
   return data;
 }
 
 /** Browser stand-in: same behaviour, no window, data kept in memory. */
-export function createMockApi(initial?: Partial<ShellInfo>): Api {
+export function createMockApi(initial?: Partial<ShellInfo>, options?: MockOptions): Api {
   let info: ShellInfo = {
     state: 'widget',
     glass: 'off',
@@ -351,7 +444,7 @@ export function createMockApi(initial?: Partial<ShellInfo>): Api {
     },
     startDragging: async () => {},
     startResizeDragging: async () => {},
-    ...mockData(),
+    ...mockData(options),
   };
 }
 

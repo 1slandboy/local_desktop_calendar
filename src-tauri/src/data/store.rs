@@ -679,6 +679,19 @@ fn restore_atomically(backup: &Path, db: &Path, latest: i64) -> Result<Connectio
     }
 }
 
+/// A file time as `YYYY-MM-DDTHH:MM` in `tz`, or `None` when it is out of range.
+fn local_minute(t: std::time::SystemTime, tz: &jiff::tz::TimeZone) -> Option<String> {
+    let dt = tz.to_datetime(jiff::Timestamp::try_from(t).ok()?);
+    Some(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}",
+        dt.year(),
+        dt.month(),
+        dt.day(),
+        dt.hour(),
+        dt.minute()
+    ))
+}
+
 /// Damaged or missing database: keep what is there under a new name, restore the newest good backup or start empty.
 fn recover(
     dir: &Path,
@@ -721,6 +734,11 @@ fn recover(
             ));
             continue;
         }
+        // Read before restoring; a time that cannot be read never stops the recovery.
+        let restored_at = fs::metadata(&candidate)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| local_minute(t, &jiff::tz::TimeZone::system()));
         match restore_atomically(&candidate, db, latest) {
             Ok(conn) => {
                 log(&format!("data: restored backup {name}"));
@@ -730,6 +748,7 @@ fn recover(
                         cause,
                         kept_as,
                         restored_from: Some(name),
+                        restored_at,
                     },
                 ));
             }
@@ -756,6 +775,7 @@ fn recover(
                     cause,
                     kept_as,
                     restored_from: None,
+                    restored_at: None,
                 },
             ))
         }

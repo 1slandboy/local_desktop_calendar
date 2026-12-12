@@ -16,3 +16,4 @@ export { default as ThemeRoot } from './ThemeRoot.svelte';
 export type { ThemeName } from './ThemeRoot.svelte';
 export { default as TimeList } from './TimeList.svelte';
 export { dismissToast, showToast } from './toast.svelte';
+export type { ToastTone } from './toast.svelte';

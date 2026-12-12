@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { calendar, startCalendar } from '../calendar/state.svelte';
   import { api, type ShellInfo } from '../lib/api';
   import ThemeRoot from '../lib/ui/ThemeRoot.svelte';
   import Pill from './Pill.svelte';
@@ -21,6 +22,9 @@
     info = next.state === 'hidden' && ready ? { ...next, state: info.state } : next;
     ready = true;
   }
+
+  // Events, settings and today's date live as long as the page, also while the pill shows.
+  $effect(() => untrack(startCalendar));
 
   // The Rust core owns the window state; the page only draws it.
   $effect(() => {
@@ -51,7 +55,13 @@
   });
 </script>
 
-<ThemeRoot theme={info.theme} glass={info.glass} radius={info.cornerRadius} toasts={false}>
+<ThemeRoot
+  theme={info.theme}
+  accent={calendar.accent}
+  glass={info.glass}
+  radius={info.cornerRadius}
+  toasts={info.state !== 'pill'}
+>
   {#if !ready}
     <!-- waiting for the core -->
   {:else if info.state === 'pill'}

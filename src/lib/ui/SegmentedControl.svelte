@@ -37,7 +37,7 @@
 <!-- Track padding 4, radius 22; each button 72x36; the thumb slides on transform only. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="segmented" role="group" aria-label={label} {onkeydown}>
-  <div class="thumb" style:transform="translateX({index * 72}px)"></div>
+  <div class="thumb" style:transform="translateX(calc({index} * var(--segment-width, 72px)))"></div>
   {#each segments as segment (segment.value)}
     <button
       type="button"
@@ -63,7 +63,7 @@
     position: absolute;
     top: 4px;
     left: 4px;
-    width: 72px;
+    width: var(--segment-width, 72px);
     height: 36px;
     border-radius: 18px;
     background: var(--thumb);
@@ -72,7 +72,7 @@
   }
   .seg {
     position: relative;
-    width: 72px;
+    width: var(--segment-width, 72px);
     height: 36px;
     border: 0;
     border-radius: 18px;

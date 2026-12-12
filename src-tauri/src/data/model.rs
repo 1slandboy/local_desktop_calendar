@@ -272,4 +272,7 @@ pub struct Recovery {
     pub kept_as: Option<String>,
     /// The backup that was restored, or `None` when no good backup existed and the app started empty.
     pub restored_from: Option<String>,
+    /// When the restored backup was written (its modification time), `YYYY-MM-DDTHH:MM` in the system time zone.
+    /// `None` when nothing was restored or the time could not be read.
+    pub restored_at: Option<String>,
 }

@@ -84,8 +84,9 @@ and busy/free fields, Google/Outlook sync, any network feature except a later up
   always-on-top, created at start. It never hides when it loses focus.
 - **Persisted UI state:** window placement (widget rect, pill position), the last shown state and the theme stay in
   `window.json` (the window needs them before the database opens, and a damaged database then cannot stop it
-  appearing). Everything else is in SQLite: current view, selected date, accent (`settings`), hidden calendars and
-  per-calendar defaults (calendar tables), Tasks note HTML (`note`). (Decided at step 3.)
+  appearing). Everything else is in SQLite: current view, accent (`settings`), hidden calendars and
+  per-calendar defaults (calendar tables), Tasks note HTML (`note`). (Decided at step 3.) The selected date is **not**
+  restored after a restart (4.14).
 - **Times:** store the local start and end with `tz_start`, `tz_end` (IANA) as the truth, plus `start_utc` and
   `end_utc` as derived copies, plus `all_day`. A change in a country's time rules then keeps the clock time.
   All-day events store dates only and ignore time zones. Display everything in the PC's system
@@ -227,6 +228,14 @@ Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for t
   `TODAY · N EVENTS`, event rows (radius 18, padding 13/16: colour dot, time range 118 px, title +
   optional location, repeat icon, calendar name), empty state (dashed box
   "Nothing scheduled. Add something below."), then **Coming up** (next 4 events).
+- **Small window (decided at step 4).** Near the minimum size the mockup's layout does not fit, so: the header title
+  uses short month names (`Nov 2026`) when the full one would be cut off; the greeting becomes
+  `Good morning · Mon, Nov 30`; the Day view narrows its time and calendar-name columns.
+- **Month cells, every size (decided at step 4):** only whole chips are drawn (at most 3), and the count of the rest,
+  `+N`, sits beside the day number, not under the chips as in the mockup. That gives 3 chips at the default size and 1
+  at the minimum (a six-week month at the default size fits 2). Rows under 95 px also use a 20 px day number, 1 px
+  gaps and 3 px top padding.
+- A week column or Day list draws at most 200 items, then `+N more`.
 - Time labels: `9:00 AM – 10:00 AM`; first day of a multi-day timed event `9:00 AM →`, last day
   `→ 5:00 PM`, middle days `All day`; multi-day all-day events `Day 2 of 3`.
 - View changes animate with `viewIn .45s`; list rows stagger with `rowIn .5s` (60 ms apart).
@@ -237,6 +246,10 @@ Use `rgba(var(--ink), A)` for lines, tints and muted text, and `var(--fg)` for t
 Understands `today`, `tomorrow`, weekday names and 3-letter forms, `7pm`, `7:30 am`, trailing
 `at`/`on` removed. No time → all-day. Empty title → "New event". Toast confirms:
 `Added "Dinner" · Fri, Dec 4 at 7:00 PM`.
+With no date word the event goes on the selected day; today's own weekday name means next week. A timed event lasts a
+real hour, also past midnight. Quick-added events get the **Personal calendar's default notifications**, like every
+other new event (decided at step 4). One exception: in the repeated hour of the autumn clock change the two
+local times cannot name the second occurrence, so such an event can last 2 real hours.
 
 ### 4.6 Event editor (dialog)
 
@@ -387,11 +400,17 @@ the blur). Respect Windows "reduce animations": no motion.
   Tests and measurements use only temporary folders or builds with the `.test` / `.test.dev` identifiers.
 - **Durability:** WAL, `synchronous=FULL`, foreign keys on, one transaction per change, all database work off the main
   thread.
+- **Selected date (decided at step 4):** the app always starts on **today**. The selection is kept while the app runs
+  (through the pill and the tray) in the page's memory and is not written to the database; the `selectedDate` setting
+  stays in the schema and the commands but the UI neither writes nor restores it.
+- **20,000 occurrences per query (decided at step 4):** the cut drops **whole events**, never part of one, the most
+  recently created first.
 - **Damaged or missing database:** `quick_check` at start. A damaged file is renamed and kept (never deleted), the
   newest good backup is restored, and `app.log` says so. A missing or empty `calendar.db` with backups present is
   treated the same way. If a good backup exists but cannot be restored (for example a full disk), no empty database is
   created; the next start tries again. Nothing is pruned on a start that recovered. A visible message comes with the
-  calendar UI (step 4).
+  calendar UI (step 4). It shows the restored backup's date and time (the backup file's write time) and says that changes
+  made after it may be missing.
 - **Database from a newer version:** the app refuses to open it. It only reads the version number, straight from the
   database header and the WAL file without SQLite (even a read-only SQLite connection can create a `-shm` file), and
   closes them. Nothing is created or written, backed up, restored or renamed; data commands return an error; the
@@ -453,6 +472,27 @@ the blur). Respect Windows "reduce animations": no motion.
 | 9 | **Notifications** (4.9): present option A vs B with RAM numbers, then build the chosen one | core-engineer | Reminders fire while hidden, after sleep, no duplicates |
 | 10 | **Polish:** motion, reduced motion, accessibility, DPI 100/125/150 %, multi-monitor, keyboard (Esc, Ctrl+Enter, formatting keys) | ui-builder + design-qa | Accessibility checks pass |
 | 11 | **Release check:** full test run, security audit, performance/RAM audit, design QA, NSIS installer | all reviewers | Section 7 and 9 all green; installer ≤ 10 MB |
+
+Carried over from earlier steps (part of "Done when" for that step):
+
+- **Step 4:**
+  - Controls whose features come in later steps (New event, the day `+` buttons, event clicks: steps 5 and 6; Theme and
+    Calendars: step 7) are drawn as designed; a click shows the toast "Coming in a later step". Each step replaces its
+    own.
+  - [x] Show a message when the database was recovered (which backup was restored, or that it started empty) and when
+    it is from a newer app version and was not opened (`data_status`, 4.14).
+  - [x] Show a notice when a date range is cut off at 20,000 occurrences (`truncated` from `list_occurrences`). The cut
+    drops whole events, the most recently created first.
+  - [x] Re-measure view switching with drawing included, against the 100 ms target (section 9). The core alone took up
+    to 164 ms on unrealistically heavy data at step 3 (about 6 ms with 2,000 events). Step 4 result, release profile,
+    worst of 10 rounds: 20 ms with 2,000 events; 115 ms with 2,000 events plus 400 daily series (not realistic).
+- **Step 5:**
+  - [ ] Before saving a series whose start or repeat rule changed, warn that its deleted occurrences come back
+    (`deletedOccurrences` from `get_event`, 4.14).
+- **Step 9:**
+  - [ ] "Today" stays stale after sleep past midnight until the window gets the focus (the page only has a timer and
+    focus / visibility events; not yet tested on a real sleep). Refresh the date and greeting from the core's wake-from-sleep
+    and clock-change handling.
 
 At the end of every step run **code-reviewer** on the diff; run **security-auditor** on anything
 touching storage, file paths, attachments, the note sanitiser, IPC commands or capabilities; run
@@ -533,7 +573,8 @@ uninstalls cleanly; I approved every step.
 Required checks before release:
 
 - [ ] **Memory:** the widget measured 146–165 MB on this PC (2560×1600 at 150 %) and grew over 50 open/close round
-  trips. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
+  trips. Step 4 release build: 152 MB fresh, 174 MB after 50 round trips (pill 137 and 167 MB), idle CPU about 0 %;
+  the page's DOM, listeners and JavaScript heap stay flat over 100 round trips. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
   decide the final budget.
 - [ ] **The 8-hour soak test.**
 - [ ] **Reinstall:** uninstall removes the startup value but keeps the settings, so after a reinstall "Launch at

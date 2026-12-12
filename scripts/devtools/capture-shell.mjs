@@ -36,6 +36,38 @@ const raise = () => {
 };
 raise();
 
+/** A few fictional events around today, so a capture shows the views with content (DGC_CAPTURE_SEED=1). */
+async function seed(app) {
+  const key = (n) => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).toLocaleDateString('en-CA');
+  };
+  const timed = (day, from, to, title, calendarId) => ({
+    calendarId,
+    title,
+    allDay: false,
+    start: `${key(day)}T${from}`,
+    end: `${key(day)}T${to}`,
+    tzStart: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  const allDay = (from, to, title, calendarId) => ({
+    calendarId,
+    title,
+    allDay: true,
+    start: key(from),
+    end: key(to),
+  });
+  for (const input of [
+    allDay(0, 0, 'Sample review', 1),
+    timed(0, '09:30', '10:00', 'Sample stand-up', 1),
+    timed(0, '12:30', '13:30', 'Sample lunch', 2),
+    timed(0, '19:00', '21:00', 'Sample dinner', 3),
+    allDay(2, 4, 'Sample trip', 4),
+    timed(-3, '10:00', '11:00', 'Sample check-up', 2),
+  ])
+    await app.invoke('create_event', { input });
+}
+
 const browser = await chromium.launch();
 const scratch = await browser.newPage();
 await scratch.setContent('<canvas></canvas>');
@@ -46,6 +78,7 @@ for (const theme of themes) {
   try {
     await app.connect();
     await until(() => app.status().visible);
+    if (process.env.DGC_CAPTURE_SEED === '1') await seed(app);
     await sleep(Number(process.env.DGC_CAPTURE_WAIT_MS ?? 1800)); // glass wake-up + entry animation
     if (PILL) {
       await app.page.getByRole('button', { name: 'Hide' }).click();

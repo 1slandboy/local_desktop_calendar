@@ -322,6 +322,20 @@ fn a_damaged_file_is_kept_and_the_newest_good_backup_restored() {
             .unwrap();
         f.set_modified(future).unwrap();
     }
+    // The good backup was written at a known moment (in the past, so it stays older than the unusable ones).
+    // Backups are chosen by modification time, so the older daily backup moves back a day as well.
+    let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_764_664_200); // 2025-12-02T08:30:00Z
+    for (name, t) in [
+        ("daily-2026-12-01.db", written - Duration::from_secs(86_400)),
+        ("daily-2026-12-02.db", written),
+    ] {
+        fs::File::options()
+            .write(true)
+            .open(backups.join(name))
+            .unwrap()
+            .set_modified(t)
+            .unwrap();
+    }
 
     let garbage = b"this is not what SQLite wrote".repeat(400);
     fs::write(dir.path().join(DB_FILE), &garbage).unwrap();
@@ -336,6 +350,12 @@ fn a_damaged_file_is_kept_and_the_newest_good_backup_restored() {
         recovery.restored_from.as_deref(),
         Some("daily-2026-12-02.db")
     );
+    assert_eq!(
+        recovery.restored_at,
+        local_minute(written, &jiff::tz::TimeZone::system()),
+        "the restored backup's own time, in the system zone"
+    );
+    assert!(recovery.restored_at.is_some());
     assert_eq!(titles(&conn), ["Before the backup"]);
     assert_eq!(
         fs::read(dir.path().join(recovery.kept_as.as_deref().unwrap())).unwrap(),
@@ -417,6 +437,7 @@ fn without_a_good_backup_the_app_starts_empty_and_keeps_the_file() {
     let (conn, recovery) = open_ready(dir.path(), "2026-12-01", &log);
     let recovery = recovery.expect("recovered");
     assert_eq!(recovery.restored_from, None);
+    assert_eq!(recovery.restored_at, None, "nothing was restored");
     assert!(
         dir.path()
             .join(recovery.kept_as.as_deref().unwrap())
@@ -641,6 +662,39 @@ fn killing_a_writer_keeps_the_database_intact() {
             .unwrap();
         assert_eq!(orphans, 0);
     }
+}
+
+#[test]
+fn the_restore_time_is_a_local_minute_and_serialises_as_restored_at() {
+    let t = SystemTime::UNIX_EPOCH + Duration::from_secs(1_764_664_259); // 2025-12-02T08:30:59Z
+    let utc = jiff::tz::TimeZone::UTC;
+    assert_eq!(local_minute(t, &utc).as_deref(), Some("2025-12-02T08:30"));
+    let vienna = jiff::tz::TimeZone::get("Europe/Vienna").unwrap();
+    assert_eq!(
+        local_minute(t, &vienna).as_deref(),
+        Some("2025-12-02T09:30")
+    );
+    let auckland = jiff::tz::TimeZone::get("Pacific/Auckland").unwrap();
+    assert_eq!(
+        local_minute(t, &auckland).as_deref(),
+        Some("2025-12-02T21:30")
+    );
+    let json = serde_json::to_value(Recovery {
+        cause: RecoveryCause::Missing,
+        kept_as: None,
+        restored_from: Some("daily-2025-12-02.db".into()),
+        restored_at: local_minute(t, &utc),
+    })
+    .unwrap();
+    assert_eq!(json["restoredAt"], "2025-12-02T08:30");
+    let json = serde_json::to_value(Recovery {
+        cause: RecoveryCause::Missing,
+        kept_as: None,
+        restored_from: None,
+        restored_at: None,
+    })
+    .unwrap();
+    assert!(json["restoredAt"].is_null());
 }
 
 // ---------- missing files, atomic restore, pruning rules, WAL reading ----------

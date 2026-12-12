@@ -257,10 +257,10 @@ fn list_occurrences_in(
         } else {
             HashSet::new()
         };
+        // Events come oldest first; the one that would cross the cap is left out whole, and so is everything newer.
         let room = max - occurrences.len();
         let found = expand(ev, &deleted, sys, from, to, room + 1);
         if found.len() > room {
-            occurrences.extend(found.into_iter().take(room));
             truncated = true;
             break;
         }
