@@ -9,11 +9,12 @@
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::Data;
+use super::attach::{self, Attachments};
 use super::db;
 use super::error::{DataError, Result};
 use super::model::{
-    Calendar, DataStatus, Event, EventInput, OccurrenceList, Reminder, Settings, SettingsPatch,
-    UpdatedEvent,
+    Calendar, DataStatus, Event, EventCheck, EventInput, OccurrenceList, PickedFiles, Reminder,
+    Settings, SettingsPatch, UpdatedEvent,
 };
 use super::time;
 
@@ -30,6 +31,23 @@ where
     tauri::async_runtime::spawn_blocking(move || data.with(f))
         .await
         .map_err(|_| DataError::internal("the database task stopped"))?
+}
+
+/// Runs blocking work that needs the database and the attachment folders on Tauri's blocking pool.
+async fn run_files<R, F>(app: &AppHandle, f: F) -> Result<R>
+where
+    R: Send + 'static,
+    F: FnOnce(&Data, &Attachments) -> Result<R> + Send + 'static,
+{
+    let data = app.state::<Data>().inner().clone();
+    let att = app.state::<Attachments>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || f(&data, &att))
+        .await
+        .map_err(|_| DataError::internal("the database task stopped"))?
+}
+
+fn log(line: &str) {
+    crate::shell::app_log::line(line);
 }
 
 fn emit(app: &AppHandle, event: &str) {
@@ -57,25 +75,93 @@ pub async fn get_event(app: AppHandle, id: i64) -> Result<Event> {
     run(&app, move |conn| db::get_event(conn, id)).await
 }
 
+/// Saves a new event; `input.attachments` may add chosen files (tokens) and copy existing attachments (Duplicate).
 #[tauri::command]
 pub async fn create_event(app: AppHandle, input: EventInput) -> Result<Event> {
-    let event = run(&app, move |conn| db::create_event(conn, &input)).await?;
+    let saved = run_files(&app, move |data, att| {
+        attach::save(data, att, None, &input, &log)
+    })
+    .await?;
     emit(&app, EVENTS_CHANGED);
-    Ok(event)
+    Ok(saved.event)
 }
 
+/// Saves the whole series; `input.attachments` may also remove this event's attachments.
 #[tauri::command]
 pub async fn update_event(app: AppHandle, id: i64, input: EventInput) -> Result<UpdatedEvent> {
-    let updated = run(&app, move |conn| db::update_event(conn, id, &input)).await?;
+    let updated = run_files(&app, move |data, att| {
+        attach::save(data, att, Some(id), &input, &log)
+    })
+    .await?;
     emit(&app, EVENTS_CHANGED);
     Ok(updated)
 }
 
+/// The same validation as saving `input` over event `id` (or a new event), the start and end in the system zone,
+/// and how many deleted occurrences the save would bring back. Writes nothing.
+#[tauri::command]
+pub async fn check_event(app: AppHandle, id: Option<i64>, input: EventInput) -> Result<EventCheck> {
+    run_files(&app, move |data, att| {
+        attach::check(data, att, id, &input, &time::system_zone())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn delete_event(app: AppHandle, id: i64) -> Result<()> {
-    run(&app, move |conn| db::delete_event(conn, id)).await?;
+    run_files(&app, move |data, att| attach::delete(data, att, id, &log)).await?;
     emit(&app, EVENTS_CHANGED);
     Ok(())
+}
+
+/// "Attach files": the core shows the Windows file dialog, owned by the widget, and remembers the chosen paths. The
+/// page gets a token, the name and the size of each file (and the ones that cannot be attached, with the reason).
+/// Cancel gives empty lists. Only one dialog at a time.
+///
+/// The dialog runs on its own thread; the main thread never waits for it and no lock is held while it is open.
+/// While it is open the widget is disabled (it is a modal dialog), the tray keeps working: hiding to the tray hides
+/// the widget but leaves the dialog on screen, and the files chosen afterwards still arrive; collapsing to the pill
+/// can only come from the system (Show desktop), and the dialog stays owned by the same window; Quit ends the
+/// process, dialog thread included, and nothing has been copied yet.
+#[tauri::command]
+pub async fn pick_attachments(app: AppHandle) -> Result<PickedFiles> {
+    let att = app.state::<Attachments>().inner().clone();
+    let guard = att
+        .begin_dialog()
+        .ok_or_else(|| DataError::invalid("The file dialog is already open."))?;
+    // The handle remembered at start: asking the window for it would wait for the main thread.
+    let owner = crate::shell::controller::widget_hwnd(&app);
+    let (tx, rx) = tauri::async_runtime::channel(1);
+    let spawned = std::thread::Builder::new()
+        .name("file-dialog".into())
+        .spawn(move || {
+            let chosen = super::file_dialog::choose_files(owner);
+            drop(guard); // the next dialog may open once this one has closed
+            let picked = chosen.map(|paths| att.register(paths));
+            let _ = tx.blocking_send(picked);
+        });
+    if spawned.is_err() {
+        return Err(DataError::internal("cannot start the file dialog"));
+    }
+    let mut rx = rx;
+    match rx.recv().await {
+        Some(Ok(picked)) => Ok(picked),
+        Some(Err(why)) => {
+            log(&format!("attachments: the file dialog failed ({why})"));
+            Err(DataError::internal("The file dialog could not be opened."))
+        }
+        None => Err(DataError::internal("The file dialog stopped.")),
+    }
+}
+
+/// Test builds only: the same answer as `pick_attachments` for the given paths, without the dialog.
+#[cfg(feature = "test-hooks")]
+#[tauri::command]
+pub async fn test_pick_attachments(app: AppHandle, paths: Vec<String>) -> Result<PickedFiles> {
+    run_files(&app, move |_, att| {
+        Ok(att.register(paths.into_iter().map(Into::into).collect()))
+    })
+    .await
 }
 
 /// "Delete this one": `occurrence_date` is the `occurrenceDate` of an occurrence from `list_occurrences`.
@@ -145,6 +231,7 @@ pub fn open_in_background(app: &AppHandle, data_dir: std::path::PathBuf, data: D
             let clock = super::store::Clock::now();
             let opened = super::store::open(&data_dir, log, &clock);
             let ready = matches!(opened, super::store::Opened::Ready { .. });
+            let files = attach::Store::new(&data_dir);
             let recovered = matches!(
                 opened,
                 super::store::Opened::Ready {
@@ -152,11 +239,29 @@ pub fn open_in_background(app: &AppHandle, data_dir: std::path::PathBuf, data: D
                     ..
                 }
             );
+            if ready {
+                // Before any command can save: leftovers of an interrupted save go to the trash.
+                files.sweep_staging(log);
+            }
+            if let super::store::Opened::Ready {
+                conn,
+                recovery: None,
+            } = &opened
+            {
+                // Moves to the trash that a crash or a locked file left unfinished. Not after a recovery: the journal
+                // is kept for a later start.
+                files.replay_journal(conn, log);
+            }
             data.finish(opened);
             emit(&app, EVENTS_CHANGED);
             // The daily backup and pruning run after the commands already work (from a second connection).
             if ready {
                 super::store::after_ready(&data_dir, log, &clock, recovered);
+                // Like the backups: nothing is cleared on a start that recovered, so a restored backup can still be
+                // repaired from the trash.
+                if !recovered {
+                    files.clean_trash(time::now_second(), log);
+                }
             }
         });
     if spawned.is_err() {

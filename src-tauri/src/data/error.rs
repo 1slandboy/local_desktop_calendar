@@ -1,5 +1,7 @@
-//! The one error type of the data commands. It is sent to the page as `{ kind, message }`; messages never contain
-//! calendar content.
+//! The one error type of the data commands. It is sent to the page as `{ kind, message }`. Messages never contain
+//! calendar content, with one exception: when an attached file cannot be read, the message names it (the file name
+//! as the user sees it) so the page can say which one. A `DataError` goes only to the page: its message is never
+//! written to app.log, so file names never reach the log.
 
 use serde::Serialize;
 

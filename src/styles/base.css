@@ -37,9 +37,10 @@ textarea::placeholder {
   color: rgba(var(--ink), 0.7);
 }
 
-/* No browser outline; keyboard focus gets a themed ring on buttons, checkboxes and the like.
-   Text fields and the triggers that look like them do not use the ring: their focus state is a
-   single brighter border and background of their own (see Input, Textarea, Dropdown, DatePicker). */
+/* No browser outline; keyboard focus gets a themed ring on buttons, checkboxes and the like, also on
+   the drop-down, date and time triggers (which brighten their border and background too).
+   Text fields do not use the ring: their focus state is a single brighter border and background of
+   their own (see Input, Textarea). */
 :focus {
   outline: none;
 }

@@ -282,7 +282,26 @@ heading "New event" / "Edit event" + close (×). Fields in this order:
     repeating ones; **Duplicate** (opens a copy titled "… (copy)"); spacer; **Cancel**; **Save** (accent).
     Esc closes (or closes an open menu first). Ctrl+Enter saves.
 
+Decided at step 5:
+
+- **Solid panel:** the editor panel is the theme's panel colour **without transparency and without a backdrop blur**.
+  In the transparent window the blur had no effect and the calendar could be read through the panel.
+- **Opening:** New event and the day `+` buttons open a new event (9:00–10:00 AM on that day, calendar Personal). Until
+  the summary card exists (step 6), clicking an event opens it in the editor. An empty title saves as "(No title)".
+- **Unsaved changes:** Cancel, × and Esc close at once when nothing was changed, and otherwise ask "Discard changes?"
+  first. A half-filled form survives collapsing to the pill.
+- **Repeating events:** the editor shows the **series'** start and end (not the clicked date) with a note that changes
+  apply to the whole series.
+- **Deleting:** "Delete" and "Delete series" ask for confirmation in an inline bar; "Delete this one" does not. There is
+  no undo.
+- **Duplicate** gives the copy its own copies of the attachments, not the series' deleted occurrences.
+- **Time zones:** the page does no zone arithmetic. The core's `check_event` command gives the "In your time" line, the
+  validation errors and how many deleted occurrences a save would bring back.
+
 ### 4.7 Event summary card (click an event)
+
+**Solid panel (decided at step 5):** like the editor (4.6), the card uses the theme's panel colour without transparency
+or backdrop blur, not `var(--panel)` + blur as written below.
 
 - Opens **beside the clicked event**, not in the centre: to the right if it fits, else to the left,
   else below/above. Events in the upper half align the card's top with the event's top; events in
@@ -299,6 +318,9 @@ heading "New event" / "Edit event" + close (×). Fields in this order:
   [This event] [All events] [Cancel].
 
 ### 4.8 Calendars popover
+
+**Solid panel (decided at step 5):** like the editor (4.6), this popover, its default-notifications view and the theme
+picker use the theme's panel colour without transparency or backdrop blur.
 
 Below the header, aligned to the calendar column's right edge; 290 px, radius 18, `var(--panel)`.
 "My calendars" + close. One row per calendar: checkbox (calendar colour) + name, its default
@@ -421,6 +443,21 @@ the blur). Respect Windows "reduce animations": no motion.
   after the database is ready, so it never delays it), keeping the last 7 daily ones and 3 per version from before
   migrations. Backups from a newer app version are never removed. They cover the database only (not attachments) and do not protect against a failed disk.
 - **Uninstaller:** "Delete app data" is unticked by default (ticking it also deletes the backups).
+- **Attachments (decided at step 5):**
+  - The **core** opens the Windows file dialog itself (no dialog plugin, no web file input) and keeps the chosen paths;
+    the page gets only a token, name and size, so it can never make the core read a path of its own choosing.
+  - Files are copied when the event is saved: into a staging folder first, then into `attachments\<event-id>\` as the
+    event is saved. A failed copy saves nothing; Cancel copies nothing. Stored names are cleaned and get a random prefix.
+  - At most 100 MB per file and 20 files per event.
+  - **Files on network drives and cloud folders are allowed** (decided at step 5). Reading such a file may make Windows
+    download it; that is the user's choice of file, not a network feature of the app.
+  - A stored or chosen file that is missing at save time is named in the error, and nothing is saved.
+  - Files of removed attachments and deleted events are moved to the app's own trash folder and cleared after 30 days,
+    so a restored backup can still be repaired. **The cleanup may only ever delete inside that trash folder** (with
+    tests for that).
+  - A file that could not be moved to the trash at once (locked, or the app stopped) is noted in
+    `attachments-pending.txt` before the change is committed and moved at a later start, only if no event refers to it.
+    Files nobody noted (for example after a database restore) are left alone.
 - **Repeats** (RFC 5545 rules): daily, weekly, monthly, yearly; every N; weekdays for weekly (weeks start on Sunday,
   as in the mockup); ends never, on a date (inclusive) or after N times. The start is always the first occurrence.
   Deleted occurrences still count towards "after N times".
@@ -487,7 +524,11 @@ Carried over from earlier steps (part of "Done when" for that step):
     to 164 ms on unrealistically heavy data at step 3 (about 6 ms with 2,000 events). Step 4 result, release profile,
     worst of 10 rounds: 20 ms with 2,000 events; 115 ms with 2,000 events plus 400 daily series (not realistic).
 - **Step 5:**
-  - [ ] Before saving a series whose start or repeat rule changed, warn that its deleted occurrences come back
+  - [x] Measure RAM before and after the file dialog was open. If it adds more than about 10 MB, propose running the
+    dialog in a short-lived helper process: show the plan and get approval before building it.
+    Result (test build): opened and cancelled three times, +1.5 MB; used by hand once (browse, pick a file), 11 MB lower
+    70 s after it closed. No helper process.
+  - [x] Before saving a series whose start or repeat rule changed, warn that its deleted occurrences come back
     (`deletedOccurrences` from `get_event`, 4.14).
 - **Step 9:**
   - [ ] "Today" stays stale after sleep past midnight until the window gets the focus (the page only has a timer and
@@ -574,7 +615,10 @@ Required checks before release:
 
 - [ ] **Memory:** the widget measured 146–165 MB on this PC (2560×1600 at 150 %) and grew over 50 open/close round
   trips. Step 4 release build: 152 MB fresh, 174 MB after 50 round trips (pill 137 and 167 MB), idle CPU about 0 %;
-  the page's DOM, listeners and JavaScript heap stay flat over 100 round trips. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
+  the page's DOM, listeners and JavaScript heap stay flat over 100 round trips. Step 5 release build: 156 MB fresh, 166 MB after 50 round trips
+  (pill 139 and 167 MB);
+  **One-off reading to keep an eye on:** the first run after building read 274 MB fresh (CPU 1.2 %); the rerun of the
+  same exe read 156 MB. Cause unknown. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
   decide the final budget.
 - [ ] **The 8-hour soak test.**
 - [ ] **Reinstall:** uninstall removes the startup value but keeps the settings, so after a reinstall "Launch at

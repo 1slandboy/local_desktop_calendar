@@ -20,6 +20,10 @@ Read `BUILD_V1.md` first. It is the single source of truth for v1. The visual re
   idle CPU ~0 %; UI JS <= 150 KB gzipped; installer <= 10 MB.
 - The Rust core owns all data and reminders; the UI calls typed commands via `src/lib/api.ts`.
 - No real personal data in the repo. Bundle identifier is `app.desktopglasscalendar`.
+- **Existing tests are never deleted or weakened silently (permanent rule).** A subagent that removes, shortens,
+  skips or loosens an existing test must say so in its report, with the reason. After **every** subagent run the main
+  session checks the test counts (unit, browser, Rust) and the diff of existing test files; a lower count or an
+  unexplained change is fixed before anything else.
 - Reviewer agents are read-only. Stop and ask if the guide is impossible or clearly worse than an alternative.
 - **Captures of the app window (permanent rule).** No desktop screenshots without asking first. A
   screen-region capture of the app may only be saved when nothing but the test backdrop window and the

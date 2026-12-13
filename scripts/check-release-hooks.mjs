@@ -25,7 +25,15 @@ const exeArg =
 const exe = exeArg ?? 'src-tauri/target/release/desktop-glass-calendar.exe';
 
 // Strings that exist only when the `test-hooks` feature is compiled in.
-const MARKERS = ['DGC_TEST_', 'test_set_visibility', 'allow-test-set-visibility', '--data-dir'];
+// `test_pick_attachments` attaches files by path without the dialog: it must never reach a release build.
+const MARKERS = [
+  'DGC_TEST_',
+  'test_set_visibility',
+  'allow-test-set-visibility',
+  'test_pick_attachments',
+  'allow-test-pick-attachments',
+  '--data-dir',
+];
 
 const runtimeExe =
   runtimeArg ??
@@ -54,6 +62,10 @@ if (expectHooks && !found.length)
 
 // ---- the pipeline must never build the release with the feature
 if (!expectHooks) {
+  // The release capability must never grant a test-only command (the static scan covers the compiled ACL).
+  const caps = readFileSync('src-tauri/capabilities/default.json', 'utf8');
+  for (const p of ['allow-test-set-visibility', 'allow-test-pick-attachments'])
+    if (caps.includes(p)) problems.push(`capabilities/default.json grants ${p}`);
   const wf = '.github/workflows';
   if (existsSync(wf)) {
     for (const f of readdirSync(wf)) {

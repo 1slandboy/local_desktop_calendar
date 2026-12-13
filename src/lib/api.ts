@@ -73,6 +73,43 @@ export interface EventInput {
   tzEnd?: string | null;
   repeat?: Repeat | null;
   reminders?: Reminder[];
+  /** Files to attach, copy or remove with this save (at most 20 per event). Missing: no change. */
+  attachments?: AttachmentChanges;
+}
+
+export interface AttachmentChanges {
+  /** Tokens from pickAttachments. The page never names a path. */
+  add?: string[];
+  /** Ids of existing attachments to copy into this event (Duplicate). */
+  copy?: number[];
+  /** Ids of this event's attachments to remove (updateEvent only). */
+  remove?: number[];
+}
+
+/** A file chosen in the core's dialog. */
+export interface PickedFile {
+  token: string;
+  name: string;
+  size: number;
+}
+
+export interface SkippedFile {
+  name: string;
+  reason: string;
+}
+
+export interface PickedFiles {
+  files: PickedFile[];
+  skipped: SkippedFile[];
+}
+
+/** What saving an input would do; nothing is written. */
+export interface EventCheck {
+  /** Timed events: 'YYYY-MM-DDTHH:MM' in the system zone. Null for all-day ones. */
+  yourStart: string | null;
+  yourEnd: string | null;
+  /** Deleted occurrences the save would bring back (0 for a new event). */
+  clearsDeleted: number;
 }
 
 export interface Attachment {
@@ -234,6 +271,10 @@ export interface Api {
   deleteEvent(id: number): Promise<void>;
   /** "Delete this one". */
   deleteOccurrence(id: number, occurrenceDate: string): Promise<void>;
+  /** The core's file dialog. Cancel gives empty lists; a second call while it is open rejects 'invalid'. */
+  pickAttachments(): Promise<PickedFiles>;
+  /** The same validation as saving; `id` null for a new event. */
+  checkEvent(id: number | null, input: EventInput): Promise<EventCheck>;
   listCalendars(): Promise<Calendar[]>;
   setCalendarHidden(id: number, hidden: boolean): Promise<void>;
   getCalendarReminders(id: number): Promise<Reminder[]>;
@@ -264,6 +305,8 @@ const tauriApi: Api = {
   updateEvent: (id, input) => call<UpdatedEvent>('update_event', { id, input }),
   deleteEvent: (id) => call<void>('delete_event', { id }),
   deleteOccurrence: (id, occurrenceDate) => call<void>('delete_occurrence', { id, occurrenceDate }),
+  pickAttachments: () => call<PickedFiles>('pick_attachments'),
+  checkEvent: (id, input) => call<EventCheck>('check_event', { id, input }),
   listCalendars: () => call<Calendar[]>('list_calendars'),
   setCalendarHidden: (id, hidden) => call<void>('set_calendar_hidden', { id, hidden }),
   getCalendarReminders: (id) => call<Reminder[]>('get_calendar_reminders', { id }),

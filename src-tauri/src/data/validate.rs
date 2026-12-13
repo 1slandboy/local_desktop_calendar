@@ -365,6 +365,7 @@ mod tests {
             tz_end: Some(tz.into()),
             repeat: None,
             reminders: vec![],
+            attachments: Default::default(),
         }
     }
 

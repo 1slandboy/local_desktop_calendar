@@ -31,6 +31,7 @@ fn event(title: &str) -> EventInput {
         tz_end: None,
         repeat: None,
         reminders: vec![],
+        attachments: Default::default(),
     }
 }
 

@@ -156,6 +156,28 @@ describe('Dialog', () => {
   });
 });
 
+describe('IME composition', () => {
+  it('Dialog leaves Esc and Ctrl+Enter to the input method', async () => {
+    const onclose = vi.fn();
+    const onsubmit = vi.fn();
+    render(Dialog, { title: 'x', onclose, onsubmit, children: (() => {}) as never });
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      await fireEvent.keyDown(window, { key: 'Escape', ...composing });
+      await fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true, ...composing });
+    }
+    expect(onclose).not.toHaveBeenCalled();
+    expect(onsubmit).not.toHaveBeenCalled();
+  });
+
+  it('an open menu ignores Esc while composing', async () => {
+    render(Dropdown, { options, value: 'a', onchange: () => {}, label: 'Letter' });
+    const trigger = screen.getByRole('combobox', { name: 'Letter' });
+    await fireEvent.click(trigger);
+    await fireEvent.keyDown(trigger, { key: 'Escape', isComposing: true });
+    expect(screen.getByRole('listbox')).toBeTruthy();
+  });
+});
+
 describe('SegmentedControl', () => {
   it('reports presses and the pressed state', async () => {
     const onchange = vi.fn();

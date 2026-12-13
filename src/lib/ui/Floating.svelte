@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { composing } from './ime';
   import { portal } from './portal';
 
   let {
@@ -82,6 +83,7 @@
       if (!inside(e.target)) onclose();
     };
     const onKey = (e: KeyboardEvent) => {
+      if (composing(e)) return;
       if (e.key === 'Tab' && tabCloses) {
         onclose(); // focus moves on naturally; the floating element must not trap it
         anchor.focus({ preventScroll: true });
@@ -95,7 +97,10 @@
       }
     };
     const onScroll = (e: Event) => {
-      if (!(e.target instanceof Node && el!.contains(e.target))) onclose();
+      const t = e.target;
+      // A text field scrolls its own text (on blur, for one): that moves nothing on the page.
+      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement) return;
+      if (!(t instanceof Node && el!.contains(t))) onclose();
     };
     document.addEventListener('pointerdown', onPointer, true);
     document.addEventListener('keydown', onKey, true);

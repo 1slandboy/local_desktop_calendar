@@ -205,7 +205,6 @@
   }
   .trigger:focus-visible,
   .trigger[aria-expanded='true'] {
-    outline: none;
     border-color: rgba(var(--ink), 0.6);
     background: rgba(var(--ink), 0.14);
   }

@@ -9,6 +9,7 @@
 
 <script lang="ts">
   import Floating from './Floating.svelte';
+  import { composing } from './ime';
   import Icon, { type IconName } from './Icon.svelte';
 
   let {
@@ -79,6 +80,8 @@
   });
 
   function onkeydown(e: KeyboardEvent) {
+    // Ctrl+Enter belongs to the dialog (save).
+    if (e.ctrlKey || e.metaKey || composing(e)) return;
     if (!open) {
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
         e.preventDefault();
@@ -200,7 +203,6 @@
   }
   .trigger:focus-visible,
   .trigger[aria-expanded='true'] {
-    outline: none;
     border-color: rgba(var(--ink), 0.6);
     background: rgba(var(--ink), 0.14);
   }

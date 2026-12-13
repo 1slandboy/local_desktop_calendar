@@ -10,6 +10,7 @@ export type { IconName } from './Icon.svelte';
 export { default as IconButton } from './IconButton.svelte';
 export { default as Input } from './Input.svelte';
 export { default as Popover } from './Popover.svelte';
+export { default as ReminderRows } from './ReminderRows.svelte';
 export { default as SegmentedControl } from './SegmentedControl.svelte';
 export { default as Textarea } from './Textarea.svelte';
 export { default as ThemeRoot } from './ThemeRoot.svelte';

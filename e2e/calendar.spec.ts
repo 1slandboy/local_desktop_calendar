@@ -847,28 +847,44 @@ test.describe('later steps', () => {
     await expect(toast(page)).toHaveText('Coming in a later step');
   }
 
-  test('New event, Theme, Calendars, day + buttons and event clicks', async ({ page }) => {
+  test('Theme and Calendars', async ({ page }) => {
     await open(page);
-    for (const name of ['New event', 'Theme', 'Calendars'])
+    for (const name of ['Theme', 'Calendars'])
       await comesLater(page, () => page.getByRole('button', { name, exact: true }).click());
+  });
+});
 
+test.describe('opening the editor', () => {
+  async function opens(page: Page, heading: string, click: () => Promise<void>) {
+    await click();
+    const dialog = page.getByRole('dialog', { name: heading });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+
+  test('New event, day + buttons and event clicks', async ({ page }) => {
+    await open(page);
+    await opens(page, 'New event', () =>
+      page.getByRole('button', { name: 'New event', exact: true }).click(),
+    );
     await cell(page, '2026-11-17').hover();
-    await comesLater(page, () =>
+    await opens(page, 'New event', () =>
       page.getByRole('button', { name: 'New event on Tue, Nov 17' }).click(),
     );
-    await comesLater(page, () => cell(page, '2026-11-17').locator('.chip').click());
+    await opens(page, 'Edit event', () => cell(page, '2026-11-17').locator('.chip').click());
     await expect(title(page)).toHaveText('November 2026');
 
     await show(page, 'Week');
     await column(page, '2026-12-02').hover();
-    await comesLater(page, () =>
+    await opens(page, 'New event', () =>
       page.getByRole('button', { name: 'New event on Wed, Dec 2' }).click(),
     );
-    await comesLater(page, () => column(page, '2026-12-02').locator('.card').click());
+    await opens(page, 'Edit event', () => column(page, '2026-12-02').locator('.card').click());
 
     await show(page, 'Day');
-    await comesLater(page, () => page.locator('.event').first().click());
-    await comesLater(page, () => page.locator('.soon').first().click());
+    await opens(page, 'Edit event', () => page.locator('.event').first().click());
+    await opens(page, 'Edit event', () => page.locator('.soon').first().click());
     await expect(title(page)).toHaveText('Monday, November 30');
   });
 });

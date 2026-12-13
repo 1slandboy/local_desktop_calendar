@@ -487,6 +487,11 @@ fn cached_hwnd(app: &AppHandle) -> Option<HWND> {
     (raw != 0).then_some(HWND(raw as *mut core::ffi::c_void))
 }
 
+/// The widget's window handle as a number (0 before the window exists), for a dialog it should own. Never waits.
+pub fn widget_hwnd(app: &AppHandle) -> isize {
+    shell(app).hwnd.load(Ordering::Relaxed)
+}
+
 /// Asks the main thread to set the window opacity, unless the transition `id` has been replaced. Returns false when
 /// it has. It never waits.
 ///

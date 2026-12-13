@@ -7,7 +7,8 @@
   import { fromKey } from '../lib/datetime';
   import Icon from '../lib/ui/Icon.svelte';
   import { keepScroll } from './actions';
-  import { calendar, comingLater, openDay } from './state.svelte';
+  import { openEvent, openNew } from '../lib/editor/state.svelte';
+  import { calendar, openDay } from './state.svelte';
 
   const LIMIT = 200;
   const animate = untrack(() => calendar.motion);
@@ -40,7 +41,7 @@
         type="button"
         class="add"
         aria-label="New event on {shortDate(key)}"
-        onclick={comingLater}
+        onclick={() => openNew(key)}
       >
         <Icon name="plus" size={12} stroke={2.8} />
       </button>
@@ -53,7 +54,7 @@
           style:--c={piece.occ.color}
           style:animation-delay="{i * 60}ms"
           aria-label={ariaOf(piece)}
-          onclick={comingLater}
+          onclick={() => openEvent(piece.occ)}
         >
           <span class="time">
             {#if !isBar(piece)}<span class="dot"></span>{/if}{timeLabel(piece)}

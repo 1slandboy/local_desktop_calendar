@@ -7,12 +7,16 @@
 import type {
   Accent,
   Api,
+  Attachment,
   Calendar,
   CalendarEvent,
   DataError,
   DataStatus,
   EventInput,
   Occurrence,
+  PickedFile,
+  PickedFiles,
+  SkippedFile,
   Repeat,
   Settings,
   ShellInfo,
@@ -101,17 +105,27 @@ const MOCK_COLORS = [
   '#ff8fc8',
 ];
 
-/** Test states for the browser, chosen in the URL: ?seed=1&data=recovered|newer|failed&truncated=1 */
+/** Test states for the browser, chosen in the URL: ?seed=1&data=recovered|newer|failed&truncated=1
+ * &picker=skipped|cancel|slow|busy (what "Attach files" answers; two files by default)
+ * &gone=1 (saving or deleting an event answers notFound, as if it vanished while the editor was open). */
 export interface MockOptions {
   seed?: boolean;
   data?: 'recovered' | 'newer' | 'failed';
   truncated?: boolean;
+  picker?: 'skipped' | 'cancel' | 'slow' | 'busy';
+  gone?: boolean;
 }
 
 export function mockOptionsFromUrl(): MockOptions {
   const q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
   const data = q.get('data');
+  const picker = q.get('picker');
   return {
+    picker:
+      picker === 'skipped' || picker === 'cancel' || picker === 'slow' || picker === 'busy'
+        ? picker
+        : undefined,
+    gone: q.get('gone') === '1',
     seed: q.get('seed') === '1',
     data: data === 'recovered' || data === 'newer' || data === 'failed' ? data : undefined,
     truncated: q.get('truncated') === '1',
@@ -203,6 +217,10 @@ function mockData(options: MockOptions = {}) {
   const deleted = new Map<number, Set<string>>();
   let settings: Settings = { view: 'month', selectedDate: null, accent: '#0b6fe8' };
   let nextId = 1;
+  let nextFile = 1;
+  let picks = 0;
+  /** Chosen files by token, as the core keeps them. */
+  const chosen = new Map<string, PickedFile>();
   const listeners = { events: new Set<() => void>(), calendars: new Set<() => void>() };
   const settingsListeners = new Set<(s: Settings) => void>();
   const fail = (kind: DataError['kind'], message: string): never => {
@@ -223,9 +241,32 @@ function mockData(options: MockOptions = {}) {
       return () => void set.delete(handler);
     };
 
+  /** The attachment part of a save, checked like the core's: the new list of the event's files. */
+  const attach = (old: Attachment[], input: EventInput): Attachment[] => {
+    const { add = [], copy = [], remove = [] } = input.attachments ?? {};
+    if (remove.some((id) => !old.some((a) => a.id === id)))
+      fail('invalid', 'That attached file does not belong to this event.');
+    const stored = [...events.values()].flatMap((e) => e.attachments);
+    const added = [
+      ...copy.map(
+        (id) => stored.find((a) => a.id === id) ?? fail('invalid', 'That file no longer exists.'),
+      ),
+      ...add.map((token) => {
+        const f = chosen.get(token) ?? fail('invalid', 'Choose that file again.');
+        return { id: 0, fileName: f.name, size: f.size };
+      }),
+    ].map((a) => ({ ...a, id: nextFile++ }));
+    const next = [...old.filter((a) => !remove.includes(a.id)), ...added];
+    if (next.length > 20) fail('invalid', 'An event can have at most 20 attached files.');
+    return next;
+  };
+
   const normalise = (input: EventInput) => {
     const title = input.title.trim();
     if (!title) fail('invalid', 'Add a title.');
+    if (title.length > 500) fail('invalid', 'The title is too long (at most 500 characters).');
+    if (input.repeat?.until && input.repeat.until < input.start.slice(0, 10))
+      fail('invalid', 'The repeat ends before the event starts.');
     if (!calendars.some((c) => c.id === input.calendarId))
       fail('invalid', 'That calendar does not exist.');
     const color = input.color ? input.color.toLowerCase() : null;
@@ -263,6 +304,15 @@ function mockData(options: MockOptions = {}) {
       repeat,
       reminders: input.reminders ?? [],
     };
+  };
+  /** True when saving `next` over `old` would bring deleted occurrences back. */
+  const clearsSeries = (old: CalendarEvent, next: ReturnType<typeof normalise>) =>
+    old.allDay !== next.allDay ||
+    old.start !== next.start ||
+    old.tzStart !== next.tzStart ||
+    JSON.stringify(old.repeat) !== JSON.stringify(next.repeat);
+  const vanished = () => {
+    if (options.gone) fail('notFound', 'That event no longer exists.');
   };
   const view = (e: CalendarEvent): CalendarEvent => ({
     ...structuredClone(e),
@@ -342,11 +392,12 @@ function mockData(options: MockOptions = {}) {
     createEvent: async (input) => {
       const now = Math.floor(Date.now() / 1000);
       const id = nextId++;
+      const fields = normalise(input);
       const e: CalendarEvent = {
         id,
         uid: `${MOCK_MARKER}-${id}`,
-        ...normalise(input),
-        attachments: [],
+        ...fields,
+        attachments: attach([], input),
         deletedOccurrences: 0,
         createdAt: now,
         updatedAt: now,
@@ -356,24 +407,57 @@ function mockData(options: MockOptions = {}) {
       return view(e);
     },
     updateEvent: async (id, input) => {
+      vanished();
       const old = event(id);
-      const next = { ...old, ...normalise(input), updatedAt: Math.floor(Date.now() / 1000) };
-      const startChanged =
-        old.allDay !== next.allDay || old.start !== next.start || old.tzStart !== next.tzStart;
-      const ruleChanged = JSON.stringify(old.repeat) !== JSON.stringify(next.repeat);
-      const cleared = startChanged || ruleChanged ? (deleted.get(id)?.size ?? 0) : 0;
+      const fields = normalise(input);
+      const next = {
+        ...old,
+        ...fields,
+        attachments: attach(old.attachments, input),
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
+      const cleared = clearsSeries(old, fields) ? (deleted.get(id)?.size ?? 0) : 0;
       if (cleared) deleted.delete(id);
       events.set(id, next);
       changed('events');
       return { event: view(next), clearedOccurrences: cleared };
     },
     deleteEvent: async (id) => {
+      vanished();
       event(id);
       events.delete(id);
       deleted.delete(id);
       changed('events');
     },
+    checkEvent: async (id, input) => {
+      closedDatabase();
+      const fields = normalise(input);
+      const old = id === null ? null : event(id);
+      return {
+        // The mock treats every zone as the system zone.
+        yourStart: fields.allDay ? null : fields.start,
+        yourEnd: fields.allDay ? null : fields.end,
+        clearsDeleted: old && clearsSeries(old, fields) ? (deleted.get(old.id)?.size ?? 0) : 0,
+      };
+    },
+    pickAttachments: async (): Promise<PickedFiles> => {
+      if (options.picker === 'busy') fail('invalid', 'The file dialog is already open.');
+      if (options.picker === 'slow') await new Promise((r) => setTimeout(r, 1500));
+      if (options.picker === 'cancel') return { files: [], skipped: [] };
+      const n = ++picks;
+      const files = [
+        { name: n === 1 ? 'Agenda.pdf' : `Agenda ${n}.pdf`, size: 48_213 },
+        { name: n === 1 ? 'Floor plan.png' : `Floor plan ${n}.png`, size: 231_004 },
+      ].map((f, i) => ({ token: `mock-${n}-${i}`, ...f }));
+      files.forEach((f) => chosen.set(f.token, f));
+      const skipped: SkippedFile[] =
+        options.picker === 'skipped'
+          ? [{ name: 'Holiday video.mp4', reason: 'This file is larger than 100 MB.' }]
+          : [];
+      return { files, skipped };
+    },
     deleteOccurrence: async (id, occurrenceDate) => {
+      vanished();
       const e = event(id);
       if (!e.repeat) fail('invalid', 'That event does not repeat; delete the event instead.');
       const start = e.start.slice(0, 10);

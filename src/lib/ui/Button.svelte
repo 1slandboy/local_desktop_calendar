@@ -80,7 +80,7 @@
   .lg:has(> :global(svg:first-child)) {
     padding: 0 18px 0 14px;
   }
-  .compact {
+  .btn.compact {
     padding: 0 14px;
     font-size: 13.5px;
   }

@@ -28,6 +28,7 @@ fn timed(start: &str, end: &str, zone: &str) -> EventInput {
         tz_end: Some(zone.into()),
         repeat: None,
         reminders: vec![],
+        attachments: Default::default(),
     }
 }
 

@@ -8,9 +8,9 @@
         "default",
         {
           "identifier": "test-hooks",
-          "description": "Test builds only: the test visibility command.",
+          "description": "Test builds only: the test visibility command and attaching files without the dialog.",
           "windows": ["widget"],
-          "permissions": ["allow-test-set-visibility"]
+          "permissions": ["allow-test-set-visibility", "allow-test-pick-attachments"]
         }
       ]
     }

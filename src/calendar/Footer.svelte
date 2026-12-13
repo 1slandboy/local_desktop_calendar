@@ -2,7 +2,8 @@
   import Button from '../lib/ui/Button.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import Input from '../lib/ui/Input.svelte';
-  import { calendar, closed, comingLater, quickAdd } from './state.svelte';
+  import { openNew } from '../lib/editor/state.svelte';
+  import { calendar, closed, quickAdd } from './state.svelte';
 
   function onkeydown(e: KeyboardEvent) {
     if (e.key === 'Enter' && !e.isComposing) void quickAdd();
@@ -20,7 +21,12 @@
     {onkeydown}
   />
   <Button size="lg" disabled={closed()} onclick={() => void quickAdd()}>Add</Button>
-  <Button size="lg" variant="primary" disabled={closed()} onclick={comingLater}>
+  <Button
+    size="lg"
+    variant="primary"
+    disabled={closed()}
+    onclick={() => openNew(calendar.selected)}
+  >
     <Icon name="plus" size={14} stroke={2.8} />New event
   </Button>
 </div>

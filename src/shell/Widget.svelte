@@ -1,6 +1,8 @@
 <script lang="ts">
   // The widget: calendar column | divider | Tasks column (BUILD_V1.md 4.3). The Tasks note arrives in step 8.
   import CalendarColumn from '../calendar/CalendarColumn.svelte';
+  import EventEditor from '../editor/EventEditor.svelte';
+  import { editor } from '../lib/editor/state.svelte';
   import { api } from '../lib/api';
   import Icon from '../lib/ui/Icon.svelte';
   import IconButton from '../lib/ui/IconButton.svelte';
@@ -31,6 +33,9 @@
   </div>
   {#if build}<div class="build" data-build>test build · {build}</div>{/if}
   <ResizeHandles />
+  {#if editor.draft}
+    {#key editor.draft}<EventEditor draft={editor.draft} />{/key}
+  {/if}
 </main>
 
 <style>

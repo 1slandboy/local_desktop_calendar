@@ -10,6 +10,7 @@
   --fg: #fff;
   --glass: rgba(30, 34, 66, 0.46);
   --panel: rgba(32, 36, 72, 0.86);
+  --panel-solid: rgb(32, 36, 72);
   --menu: rgba(40, 44, 86, 0.97);
   --scrim: rgba(8, 10, 30, 0.5);
   --scrim2: rgba(8, 10, 30, 0.3);
@@ -27,6 +28,7 @@
   --fg: #16182b;
   --glass: rgba(255, 255, 255, 0.74);
   --panel: rgba(255, 255, 255, 0.92);
+  --panel-solid: rgb(255, 255, 255);
   --menu: rgba(255, 255, 255, 0.98);
   --scrim: rgba(20, 22, 40, 0.28);
   --scrim2: rgba(20, 22, 40, 0.14);
@@ -44,6 +46,7 @@
   --fg: #f5f5f7;
   --glass: rgba(14, 14, 17, 0.76);
   --panel: rgba(26, 26, 30, 0.94);
+  --panel-solid: rgb(26, 26, 30);
   --menu: rgba(34, 34, 38, 0.98);
   --scrim: rgba(0, 0, 0, 0.5);
   --scrim2: rgba(0, 0, 0, 0.3);
@@ -63,6 +66,7 @@
     radial-gradient(120% 90% at 8% 0%, rgba(255, 252, 244, 0.6), transparent 55%),
     rgba(242, 234, 219, 0.9);
   --panel: rgba(248, 242, 231, 0.97);
+  --panel-solid: rgb(248, 242, 231);
   --menu: rgba(252, 248, 240, 0.99);
   --scrim: rgba(43, 35, 28, 0.26);
   --scrim2: rgba(43, 35, 28, 0.14);
@@ -108,6 +112,8 @@
 .th-washi {
   --on-accent: #fff; /* text and ticks on accent or red backgrounds */
   --danger: #d63a40;
+  --error-bg: rgba(255, 110, 110, 0.18); /* the editor's error box */
+  --error-border: rgba(255, 140, 140, 0.5);
   --cal-work: #6ec1ff;
   --cal-personal: #6fe3a0;
   --cal-family: #c79bff;

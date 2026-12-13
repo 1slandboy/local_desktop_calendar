@@ -7,7 +7,8 @@
   import { fromKey, monthGrid } from '../lib/datetime';
   import Icon from '../lib/ui/Icon.svelte';
   import { onResize } from './actions';
-  import { calendar, comingLater, openDay } from './state.svelte';
+  import { openEvent, openNew } from '../lib/editor/state.svelte';
+  import { calendar, openDay } from './state.svelte';
 
   const animate = untrack(() => calendar.motion);
   // A string, so that a selection within the month rebuilds neither the grid nor its pieces.
@@ -67,7 +68,7 @@
           type="button"
           class="add"
           aria-label="New event on {shortDate(cell.key)}"
-          onclick={comingLater}
+          onclick={() => openNew(cell.key)}
         >
           <Icon name="plus" size={11} stroke={2.8} />
         </button>
@@ -78,7 +79,7 @@
             class:bar={isBar(piece)}
             style:--c={piece.occ.color}
             aria-label={ariaOf(piece)}
-            onclick={comingLater}
+            onclick={() => openEvent(piece.occ)}
           >
             {#if !isBar(piece)}<span class="dot"></span>{/if}
             <span class="text">{titleOf(piece)}</span>

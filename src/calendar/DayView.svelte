@@ -6,7 +6,8 @@
   import { fromKey, monthGrid } from '../lib/datetime';
   import Icon from '../lib/ui/Icon.svelte';
   import { keepScroll } from './actions';
-  import { calendar, comingLater, select } from './state.svelte';
+  import { openEvent } from '../lib/editor/state.svelte';
+  import { calendar, select } from './state.svelte';
 
   const LIMIT = 200;
   const animate = untrack(() => calendar.motion);
@@ -67,7 +68,7 @@
         style:--c={piece.occ.color}
         style:animation-delay={delay(i)}
         aria-label={ariaOf(piece)}
-        onclick={comingLater}
+        onclick={() => openEvent(piece.occ)}
       >
         <span class="dot"></span>
         <span class="time">{timeLabel(piece)}</span>
@@ -100,7 +101,7 @@
         style:--c={piece.occ.color}
         style:animation-delay={delay(i + pieces.length)}
         aria-label={ariaOf(piece)}
-        onclick={comingLater}
+        onclick={() => openEvent(piece.occ)}
       >
         <span class="small-dot"></span>
         <span class="when">{shortDate(piece.day)}</span>

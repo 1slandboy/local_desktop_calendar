@@ -18,6 +18,8 @@
     "allow-get-event",
     "allow-create-event",
     "allow-update-event",
+    "allow-check-event",
+    "allow-pick-attachments",
     "allow-delete-event",
     "allow-delete-occurrence",
     "allow-list-calendars",

@@ -16,7 +16,8 @@ const themes = process.argv.slice(2).length
   : ['glass', 'white', 'black', 'washi'];
 const ACTIVE = process.env.DGC_CAPTURE_ACTIVE === '1';
 const PILL = process.env.DGC_CAPTURE_PILL === '1';
-const SUFFIX = PILL ? '-pill' : '';
+const EDITOR = process.env.DGC_CAPTURE_EDITOR === '1';
+const SUFFIX = PILL ? '-pill' : EDITOR ? '-editor' : '';
 
 const form = spawn(
   'powershell',
@@ -79,6 +80,8 @@ for (const theme of themes) {
     await app.connect();
     await until(() => app.status().visible);
     if (process.env.DGC_CAPTURE_SEED === '1') await seed(app);
+    // DGC_CAPTURE_EDITOR=1: with the event editor open on a new event (files get an "-editor" suffix).
+    if (EDITOR) await app.page.getByRole('button', { name: 'New event', exact: true }).click();
     await sleep(Number(process.env.DGC_CAPTURE_WAIT_MS ?? 1800)); // glass wake-up + entry animation
     if (PILL) {
       await app.page.getByRole('button', { name: 'Hide' }).click();

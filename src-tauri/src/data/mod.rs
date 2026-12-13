@@ -5,6 +5,7 @@
 //! runs its database work on a blocking worker thread. The connection sits behind a mutex that is only held for the
 //! duration of one operation, on that worker thread; nothing here waits for the main thread or calls window methods.
 
+pub mod attach;
 pub mod db;
 pub mod error;
 pub mod migrate;
@@ -16,6 +17,8 @@ pub mod validate;
 
 #[cfg(target_os = "windows")]
 pub mod commands;
+#[cfg(target_os = "windows")]
+pub mod file_dialog;
 
 #[cfg(test)]
 mod test_util;

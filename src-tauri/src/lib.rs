@@ -64,6 +64,8 @@ fn run_app() {
         data::commands::get_event,
         data::commands::create_event,
         data::commands::update_event,
+        data::commands::check_event,
+        data::commands::pick_attachments,
         data::commands::delete_event,
         data::commands::delete_occurrence,
         data::commands::list_calendars,
@@ -81,11 +83,14 @@ fn run_app() {
         shell::commands::set_theme,
         shell::commands::transition_ready,
         shell::commands::test_set_visibility,
+        data::commands::test_pick_attachments,
         data::commands::data_status,
         data::commands::list_occurrences,
         data::commands::get_event,
         data::commands::create_event,
         data::commands::update_event,
+        data::commands::check_event,
+        data::commands::pick_attachments,
         data::commands::delete_event,
         data::commands::delete_occurrence,
         data::commands::list_calendars,
@@ -116,6 +121,7 @@ fn run_app() {
             // The database opens on its own thread; the window does not wait for it (BUILD_V1.md 4.14).
             let data = data::Data::opening();
             app.manage(data.clone());
+            app.manage(data::attach::Attachments::new(&data_dir));
             data::commands::open_in_background(&handle, data_dir.clone(), data);
             if changed {
                 let _ = shell::settings::save(&shell::settings::path_in(&data_dir), &settings);

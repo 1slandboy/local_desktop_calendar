@@ -9,8 +9,8 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use super::error::{DataError, Result};
 use super::model::{
-    Attachment, Calendar, Event, EventInput, Occurrence, OccurrenceList, Reminder, ReminderUnit,
-    Settings, SettingsPatch, UpdatedEvent, View,
+    Attachment, AttachmentChanges, Calendar, Event, EventCheck, EventInput, Occurrence,
+    OccurrenceList, Reminder, ReminderUnit, Settings, SettingsPatch, UpdatedEvent, View,
 };
 use super::repeat::{self, End, Freq, Rule};
 use super::time::{
@@ -396,42 +396,344 @@ fn rule_columns(
     }
 }
 
-pub fn create_event(conn: &mut Connection, input: &EventInput) -> Result<Event> {
-    let v = validate::event(input)?;
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    ensure_calendar(&tx, v.calendar_id)?;
+/// The most files one event can have (BUILD_V1.md 4.14).
+pub const MAX_ATTACHMENTS: usize = 20;
+/// A bound on the ids one save may name for removal, so that a hostile list cannot cause unbounded work.
+const MAX_REMOVE_IDS: usize = 1000;
+
+/// What a stored series is compared on to decide whether a save clears its deleted occurrences.
+struct SeriesKey {
+    all_day: bool,
+    start_local: String,
+    tz_start: Option<String>,
+    rule: Option<Rule>,
+}
+
+fn series_key(conn: &Connection, id: i64) -> Result<SeriesKey> {
+    conn.query_row(
+        "SELECT all_day, start_local, tz_start, repeat_freq, repeat_interval, repeat_weekdays, repeat_until,
+                repeat_count
+         FROM events WHERE id = ?1",
+        [id],
+        |r| {
+            Ok(SeriesKey {
+                all_day: r.get(0)?,
+                start_local: r.get(1)?,
+                tz_start: r.get(2)?,
+                rule: rule_from(r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?),
+            })
+        },
+    )
+    .optional()?
+    .ok_or_else(|| DataError::not_found("That event no longer exists."))
+}
+
+/// The one rule (BUILD_V1.md 4.14): changing the start (date, time, zone or all day) or the repeat rule clears the
+/// series' deleted occurrences. `check_event` and `update_event` both use this.
+fn clears_deleted(old: &SeriesKey, v: &ValidEvent) -> bool {
+    let start_changed = (
+        old.all_day,
+        old.start_local.as_str(),
+        old.tz_start.as_deref(),
+    ) != v.start_key();
+    start_changed || old.rule != v.rule
+}
+
+/// An existing attachment to copy into the saved event (Duplicate).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopySource {
+    pub event_id: i64,
+    pub file_name: String,
+    /// As read from the database: validate it before building a path from it.
+    pub stored_name: String,
+}
+
+/// An attachment row that a save removes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Removed {
+    pub id: i64,
+    pub stored_name: String,
+}
+
+/// Everything a save of `v` over event `id` (or a new event) is checked against, read without writing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Precheck {
+    /// The start or the repeat rule changed: the save clears the deleted occurrences.
+    pub clears: bool,
+    /// Deleted occurrences that the save brings back.
+    pub clears_deleted: u32,
+    pub copies: Vec<CopySource>,
+    pub removed: Vec<Removed>,
+}
+
+/// The same list without repeats, in the order given.
+pub fn normalize(changes: &AttachmentChanges) -> AttachmentChanges {
+    fn dedup<T: Clone + PartialEq>(list: &[T]) -> Vec<T> {
+        let mut out: Vec<T> = Vec::with_capacity(list.len().min(64));
+        for x in list {
+            if !out.contains(x) {
+                out.push(x.clone());
+            }
+            if out.len() > MAX_REMOVE_IDS {
+                break;
+            }
+        }
+        out
+    }
+    AttachmentChanges {
+        add: dedup(&changes.add),
+        copy: dedup(&changes.copy),
+        remove: dedup(&changes.remove),
+    }
+}
+
+fn too_many_files() -> DataError {
+    DataError::invalid(format!(
+        "An event can have at most {MAX_ATTACHMENTS} attached files."
+    ))
+}
+
+/// The checks of a save that need the database, in the same order for `check_event` and for saving: the event
+/// exists, the calendar exists, then the attachments (removals belong to the event, copies exist, at most 20 files).
+/// `changes` must be normalized. Writes nothing.
+pub fn precheck(
+    conn: &Connection,
+    id: Option<i64>,
+    v: &ValidEvent,
+    changes: &AttachmentChanges,
+) -> Result<Precheck> {
+    let key = id.map(|id| series_key(conn, id)).transpose()?;
+    ensure_calendar(conn, v.calendar_id)?;
+    let clears = key.as_ref().is_some_and(|key| clears_deleted(key, v));
+    let clears_deleted = match id {
+        Some(id) if clears => {
+            let n: i64 = conn.query_row(
+                "SELECT count(*) FROM event_exceptions WHERE event_id = ?1",
+                [id],
+                |r| r.get(0),
+            )?;
+            u32::try_from(n).unwrap_or(u32::MAX)
+        }
+        _ => 0,
+    };
+    if changes.add.len() + changes.copy.len() > MAX_ATTACHMENTS {
+        return Err(too_many_files());
+    }
+    let (removed, existing) = match id {
+        None if !changes.remove.is_empty() => {
+            return Err(DataError::invalid(
+                "A new event has no attached files to remove.",
+            ));
+        }
+        None => (Vec::new(), 0),
+        Some(id) => {
+            if changes.remove.len() > MAX_REMOVE_IDS {
+                return Err(DataError::invalid(
+                    "That attached file does not belong to this event.",
+                ));
+            }
+            let mut stmt = conn
+                .prepare("SELECT stored_name FROM attachments WHERE id = ?1 AND event_id = ?2")?;
+            let mut removed = Vec::with_capacity(changes.remove.len());
+            for &rid in &changes.remove {
+                let stored_name: String = stmt
+                    .query_row(params![rid, id], |r| r.get(0))
+                    .optional()?
+                    .ok_or_else(|| {
+                        DataError::invalid("That attached file does not belong to this event.")
+                    })?;
+                removed.push(Removed {
+                    id: rid,
+                    stored_name,
+                });
+            }
+            let existing: i64 = conn.query_row(
+                "SELECT count(*) FROM attachments WHERE event_id = ?1",
+                [id],
+                |r| r.get(0),
+            )?;
+            (removed, usize::try_from(existing).unwrap_or(usize::MAX))
+        }
+    };
+    let mut stmt =
+        conn.prepare("SELECT event_id, file_name, stored_name FROM attachments WHERE id = ?1")?;
+    let mut copies = Vec::with_capacity(changes.copy.len());
+    for &cid in &changes.copy {
+        let source = stmt
+            .query_row([cid], |r| {
+                Ok(CopySource {
+                    event_id: r.get(0)?,
+                    file_name: r.get(1)?,
+                    stored_name: r.get(2)?,
+                })
+            })
+            .optional()?
+            .ok_or_else(|| DataError::invalid("An attached file to copy no longer exists."))?;
+        copies.push(source);
+    }
+    let total = existing.saturating_sub(removed.len()) + changes.add.len() + copies.len();
+    if total > MAX_ATTACHMENTS {
+        return Err(too_many_files());
+    }
+    Ok(Precheck {
+        clears,
+        clears_deleted,
+        copies,
+        removed,
+    })
+}
+
+/// `check_event` after `validate::event`: the database checks of a save, the times in the system zone, and how many
+/// deleted occurrences the save would bring back. Tokens of new files are checked by the caller (they live outside
+/// the database). `changes` must be normalized.
+pub fn check_event(
+    conn: &Connection,
+    id: Option<i64>,
+    v: &ValidEvent,
+    changes: &AttachmentChanges,
+    sys: &TimeZone,
+) -> Result<EventCheck> {
+    let pre = precheck(conn, id, v, changes)?;
+    let local = |utc: Option<i64>| utc.and_then(|s| to_local(s, sys)).map(fmt_local);
+    Ok(EventCheck {
+        your_start: local(v.start_utc),
+        your_end: local(v.end_utc),
+        clears_deleted: pre.clears_deleted,
+    })
+}
+
+/// Writes the event row and its reminders inside the caller's transaction: a new row when `id` is `None`, else the
+/// whole series (clearing its deleted occurrences when `clears` is set). Returns the id and how many were cleared.
+pub fn write_event(
+    tx: &Connection,
+    id: Option<i64>,
+    v: &ValidEvent,
+    clears: bool,
+) -> Result<(i64, u32)> {
     let (freq, interval, weekdays, until, count) = rule_columns(v.rule.as_ref());
     let stamp = now();
+    let id = match id {
+        None => {
+            tx.execute(
+                "INSERT INTO events (uid, calendar_id, title, color, location, description, all_day, start_local,
+                                     end_local, tz_start, tz_end, start_utc, end_utc, repeat_freq, repeat_interval,
+                                     repeat_weekdays, repeat_until, repeat_count, last_date, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20,
+                         ?20)",
+                params![
+                    new_uid(),
+                    v.calendar_id,
+                    v.title,
+                    v.color,
+                    v.location,
+                    v.description,
+                    v.all_day,
+                    v.start_local,
+                    v.end_local,
+                    v.tz_start,
+                    v.tz_end,
+                    v.start_utc,
+                    v.end_utc,
+                    freq,
+                    interval,
+                    weekdays,
+                    until,
+                    count,
+                    v.last_date,
+                    stamp,
+                ],
+            )?;
+            tx.last_insert_rowid()
+        }
+        Some(id) => {
+            tx.execute(
+                "UPDATE events SET calendar_id = ?2, title = ?3, color = ?4, location = ?5, description = ?6,
+                        all_day = ?7, start_local = ?8, end_local = ?9, tz_start = ?10, tz_end = ?11,
+                        start_utc = ?12, end_utc = ?13, repeat_freq = ?14, repeat_interval = ?15,
+                        repeat_weekdays = ?16, repeat_until = ?17, repeat_count = ?18, last_date = ?19,
+                        updated_at = ?20
+                 WHERE id = ?1",
+                params![
+                    id,
+                    v.calendar_id,
+                    v.title,
+                    v.color,
+                    v.location,
+                    v.description,
+                    v.all_day,
+                    v.start_local,
+                    v.end_local,
+                    v.tz_start,
+                    v.tz_end,
+                    v.start_utc,
+                    v.end_utc,
+                    freq,
+                    interval,
+                    weekdays,
+                    until,
+                    count,
+                    v.last_date,
+                    stamp,
+                ],
+            )?;
+            id
+        }
+    };
+    write_reminders(tx, "event_reminders", "event_id", id, &v.reminders)?;
+    let cleared = if clears {
+        tx.execute("DELETE FROM event_exceptions WHERE event_id = ?1", [id])?
+    } else {
+        0
+    };
+    Ok((id, u32::try_from(cleared).unwrap_or(u32::MAX)))
+}
+
+pub fn delete_attachment_rows(tx: &Connection, event_id: i64, removed: &[Removed]) -> Result<()> {
+    let mut stmt = tx.prepare("DELETE FROM attachments WHERE id = ?1 AND event_id = ?2")?;
+    for r in removed {
+        stmt.execute(params![r.id, event_id])?;
+    }
+    Ok(())
+}
+
+pub fn insert_attachment(
+    tx: &Connection,
+    event_id: i64,
+    file_name: &str,
+    stored_name: &str,
+    size: u64,
+) -> Result<()> {
     tx.execute(
-        "INSERT INTO events (uid, calendar_id, title, color, location, description, all_day, start_local, end_local,
-                             tz_start, tz_end, start_utc, end_utc, repeat_freq, repeat_interval, repeat_weekdays,
-                             repeat_until, repeat_count, last_date, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?20)",
+        "INSERT INTO attachments (event_id, file_name, stored_name, size, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
-            new_uid(),
-            v.calendar_id,
-            v.title,
-            v.color,
-            v.location,
-            v.description,
-            v.all_day,
-            v.start_local,
-            v.end_local,
-            v.tz_start,
-            v.tz_end,
-            v.start_utc,
-            v.end_utc,
-            freq,
-            interval,
-            weekdays,
-            until,
-            count,
-            v.last_date,
-            stamp,
+            event_id,
+            file_name,
+            stored_name,
+            i64::try_from(size).unwrap_or(i64::MAX),
+            now()
         ],
     )?;
-    let id = tx.last_insert_rowid();
-    write_reminders(&tx, "event_reminders", "event_id", id, &v.reminders)?;
+    Ok(())
+}
+
+fn without_files(input: &EventInput) -> Result<()> {
+    if input.attachments.is_empty() {
+        Ok(())
+    } else {
+        Err(DataError::internal(
+            "attachment changes go through the attachment store",
+        ))
+    }
+}
+
+/// Creates an event without attachment changes (the commands save through `attach::save`, which uses the same
+/// steps).
+pub fn create_event(conn: &mut Connection, input: &EventInput) -> Result<Event> {
+    without_files(input)?;
+    let v = validate::event(input)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    precheck(&tx, None, &v, &AttachmentChanges::default())?;
+    let (id, _) = write_event(&tx, None, &v, false)?;
     tx.commit()?;
     get_event(conn, id)
 }
@@ -439,80 +741,44 @@ pub fn create_event(conn: &mut Connection, input: &EventInput) -> Result<Event> 
 /// Saves the whole series. Changing the start (date, time, zone or all day) or the repeat rule clears the series'
 /// deleted occurrences; the result says how many were cleared.
 pub fn update_event(conn: &mut Connection, id: i64, input: &EventInput) -> Result<UpdatedEvent> {
+    without_files(input)?;
     let v: ValidEvent = validate::event(input)?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let old = tx
-        .query_row(
-            "SELECT all_day, start_local, tz_start, repeat_freq, repeat_interval, repeat_weekdays, repeat_until,
-                    repeat_count
-             FROM events WHERE id = ?1",
-            [id],
-            |r| {
-                Ok((
-                    r.get::<_, bool>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                    rule_from(r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?),
-                ))
-            },
-        )
-        .optional()?
-        .ok_or_else(|| DataError::not_found("That event no longer exists."))?;
-    ensure_calendar(&tx, v.calendar_id)?;
-    let start_changed = (old.0, old.1.as_str(), old.2.as_deref()) != v.start_key();
-    let rule_changed = old.3 != v.rule;
-    let (freq, interval, weekdays, until, count) = rule_columns(v.rule.as_ref());
-    tx.execute(
-        "UPDATE events SET calendar_id = ?2, title = ?3, color = ?4, location = ?5, description = ?6, all_day = ?7,
-                start_local = ?8, end_local = ?9, tz_start = ?10, tz_end = ?11, start_utc = ?12, end_utc = ?13,
-                repeat_freq = ?14, repeat_interval = ?15, repeat_weekdays = ?16, repeat_until = ?17,
-                repeat_count = ?18, last_date = ?19, updated_at = ?20
-         WHERE id = ?1",
-        params![
-            id,
-            v.calendar_id,
-            v.title,
-            v.color,
-            v.location,
-            v.description,
-            v.all_day,
-            v.start_local,
-            v.end_local,
-            v.tz_start,
-            v.tz_end,
-            v.start_utc,
-            v.end_utc,
-            freq,
-            interval,
-            weekdays,
-            until,
-            count,
-            v.last_date,
-            now(),
-        ],
-    )?;
-    write_reminders(&tx, "event_reminders", "event_id", id, &v.reminders)?;
-    let cleared = if start_changed || rule_changed {
-        tx.execute("DELETE FROM event_exceptions WHERE event_id = ?1", [id])?
-    } else {
-        0
-    };
+    let pre = precheck(&tx, Some(id), &v, &AttachmentChanges::default())?;
+    let (_, cleared) = write_event(&tx, Some(id), &v, pre.clears)?;
     tx.commit()?;
     Ok(UpdatedEvent {
         event: get_event(conn, id)?,
-        cleared_occurrences: u32::try_from(cleared).unwrap_or(u32::MAX),
+        cleared_occurrences: cleared,
     })
 }
 
-/// Deletes an event or a whole series (its reminders, deleted occurrences and attachment rows go with it).
-pub fn delete_event(conn: &mut Connection, id: i64) -> Result<()> {
+/// Deletes an event or a whole series (its reminders, deleted occurrences and attachment rows go with it). Returns
+/// the stored names of its attachments, as read from the database, so that their files can be moved to the trash
+/// after the commit.
+pub fn delete_event(conn: &mut Connection, id: i64) -> Result<Vec<String>> {
+    delete_event_with(conn, id, |_| Ok(()))
+}
+
+/// `delete_event`, calling `before_commit` with the stored names inside the transaction (the attachment journal is
+/// written there). An error from it rolls the delete back.
+pub fn delete_event_with(
+    conn: &mut Connection,
+    id: i64,
+    before_commit: impl FnOnce(&[String]) -> Result<()>,
+) -> Result<Vec<String>> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let names: Vec<String> = tx
+        .prepare("SELECT stored_name FROM attachments WHERE event_id = ?1 ORDER BY id")?
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     let n = tx.execute("DELETE FROM events WHERE id = ?1", [id])?;
-    tx.commit()?;
     if n == 0 {
         return Err(DataError::not_found("That event no longer exists."));
     }
-    Ok(())
+    before_commit(&names)?;
+    tx.commit()?;
+    Ok(names)
 }
 
 /// "Delete this one": records the occurrence starting on `date` (in the event's start zone) as deleted.

@@ -91,6 +91,65 @@ pub struct EventInput {
     pub repeat: Option<Repeat>,
     #[serde(default)]
     pub reminders: Vec<Reminder>,
+    /// Files to attach, copy or remove with this save (BUILD_V1.md 4.14). Missing: no change.
+    #[serde(default)]
+    pub attachments: AttachmentChanges,
+}
+
+/// The attachment part of a save. The page never names a path: new files come as tokens from `pick_attachments`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AttachmentChanges {
+    /// Tokens from `pick_attachments` (or `test_pick_attachments`).
+    #[serde(default)]
+    pub add: Vec<String>,
+    /// Ids of existing attachments (of any event) to copy into this one (Duplicate).
+    #[serde(default)]
+    pub copy: Vec<i64>,
+    /// Ids of this event's attachments to remove (`update_event` only).
+    #[serde(default)]
+    pub remove: Vec<i64>,
+}
+
+impl AttachmentChanges {
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.copy.is_empty() && self.remove.is_empty()
+    }
+}
+
+/// A file chosen in the dialog: the page keeps the token and shows the name and size.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedFile {
+    pub token: String,
+    pub name: String,
+    pub size: u64,
+}
+
+/// A chosen file that cannot be attached, with a plain-language reason.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedFile {
+    pub name: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedFiles {
+    pub files: Vec<PickedFile>,
+    pub skipped: Vec<SkippedFile>,
+}
+
+/// What `check_event` reports before a save.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventCheck {
+    /// Timed events: the start and end in the system zone (`YYYY-MM-DDTHH:MM`). `None` for all-day events.
+    pub your_start: Option<String>,
+    pub your_end: Option<String>,
+    /// Deleted occurrences that saving this input over the event would bring back (0 for a new event).
+    pub clears_deleted: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
