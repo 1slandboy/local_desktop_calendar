@@ -1,7 +1,9 @@
 <script lang="ts">
   // The widget: calendar column | divider | Tasks column (BUILD_V1.md 4.3). The Tasks note arrives in step 8.
   import CalendarColumn from '../calendar/CalendarColumn.svelte';
+  import EventCard from '../card/EventCard.svelte';
   import EventEditor from '../editor/EventEditor.svelte';
+  import { summary } from '../lib/card/state.svelte';
   import { editor } from '../lib/editor/state.svelte';
   import { api } from '../lib/api';
   import Icon from '../lib/ui/Icon.svelte';
@@ -24,7 +26,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <header class="head tasks-head" onpointerdown={dragWindow}>
         <h2>Tasks</h2>
-        <IconButton label="Hide" onclick={() => api.collapse()}>
+        <IconButton label="Hide" data-keeps-card onclick={() => api.collapse()}>
           <Icon name="minus" size={14} />
         </IconButton>
       </header>
@@ -33,6 +35,9 @@
   </div>
   {#if build}<div class="build" data-build>test build · {build}</div>{/if}
   <ResizeHandles />
+  {#if summary.card}
+    {#key summary.card}<EventCard card={summary.card} />{/key}
+  {/if}
   {#if editor.draft}
     {#key editor.draft}<EventEditor draft={editor.draft} />{/key}
   {/if}

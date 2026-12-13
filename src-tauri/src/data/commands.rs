@@ -16,6 +16,7 @@ use super::model::{
     Calendar, DataStatus, Event, EventCheck, EventInput, OccurrenceList, PickedFiles, Reminder,
     Settings, SettingsPatch, UpdatedEvent,
 };
+use super::open;
 use super::time;
 
 pub const EVENTS_CHANGED: &str = "events-changed";
@@ -162,6 +163,77 @@ pub async fn test_pick_attachments(app: AppHandle, paths: Vec<String>) -> Result
         Ok(att.register(paths.into_iter().map(Into::into).collect()))
     })
     .await
+}
+
+/// Opens an attachment with its default app. Only types for which `get_event` reports `canOpen` open; anything else
+/// is refused ('invalid'), and so is a file that is not an ordinary file in its event's folder. A missing file is
+/// named in the error; an unknown id is 'notFound'. Test builds record the request and launch nothing.
+#[tauri::command]
+pub async fn open_attachment(app: AppHandle, id: i64) -> Result<()> {
+    launch_attachment(&app, id, open::Kind::Open).await
+}
+
+/// Selects an attachment in Explorer ("Show in folder"); never runs it. The same checks as `open_attachment`, except
+/// the type.
+#[tauri::command]
+pub async fn show_attachment(app: AppHandle, id: i64) -> Result<()> {
+    launch_attachment(&app, id, open::Kind::Show).await
+}
+
+async fn launch_attachment(app: &AppHandle, id: i64, kind: open::Kind) -> Result<()> {
+    let target = run_files(app, move |data, att| {
+        open::locate(data, att.store(), id, kind)
+    })
+    .await?;
+    #[cfg(feature = "test-hooks")]
+    {
+        drop(target);
+        open::record(kind, id);
+        Ok(())
+    }
+    #[cfg(not(feature = "test-hooks"))]
+    {
+        use super::launch::{self, NotStarted};
+        // The handle remembered at start: asking the window for it would wait for the main thread.
+        let owner = crate::shell::controller::widget_hwnd(app);
+        let rx = match launch::spawn(kind, target.path, target.hold, owner) {
+            Ok(rx) => rx,
+            Err(NotStarted::Busy) => return Err(open::busy_error()),
+            Err(NotStarted::Thread) => {
+                return Err(DataError::internal("cannot start opening the file"));
+            }
+        };
+        let answer =
+            tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(open::LAUNCH_WAIT))
+                .await
+                .map_err(|_| DataError::internal("the open task stopped"))?;
+        match answer {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(code)) => {
+                log(&format!(
+                    "attachments: Windows could not {} a file (error {code})",
+                    if kind == open::Kind::Open {
+                        "open"
+                    } else {
+                        "show"
+                    }
+                ));
+                open::launch_error(kind, code, &target.file_name).map_or(Ok(()), Err)
+            }
+            // Still starting the app: it is left to finish on its own.
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err(DataError::internal("opening the file stopped"))
+            }
+        }
+    }
+}
+
+/// Test builds only: the open and show requests that passed every check, oldest first (nothing was launched).
+#[cfg(feature = "test-hooks")]
+#[tauri::command]
+pub async fn test_opened() -> Vec<open::OpenRequest> {
+    open::recorded()
 }
 
 /// "Delete this one": `occurrence_date` is the `occurrenceDate` of an occurrence from `list_occurrences`.

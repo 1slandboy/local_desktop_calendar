@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { INK, THEMES, settle } from './helpers';
 
 // Step 4, the calendar UI, against the dev server and its in-memory mock (src/lib/mock.ts). Expected values come
@@ -863,6 +863,12 @@ test.describe('opening the editor', () => {
     await expect(dialog).toHaveCount(0);
   }
 
+  /** A click on an event opens its summary card (step 6); Edit opens the editor. */
+  async function edit(page: Page, event: Locator) {
+    await event.click();
+    await page.getByRole('button', { name: 'Edit event', exact: true }).click();
+  }
+
   test('New event, day + buttons and event clicks', async ({ page }) => {
     await open(page);
     await opens(page, 'New event', () =>
@@ -872,7 +878,7 @@ test.describe('opening the editor', () => {
     await opens(page, 'New event', () =>
       page.getByRole('button', { name: 'New event on Tue, Nov 17' }).click(),
     );
-    await opens(page, 'Edit event', () => cell(page, '2026-11-17').locator('.chip').click());
+    await opens(page, 'Edit event', () => edit(page, cell(page, '2026-11-17').locator('.chip')));
     await expect(title(page)).toHaveText('November 2026');
 
     await show(page, 'Week');
@@ -880,11 +886,11 @@ test.describe('opening the editor', () => {
     await opens(page, 'New event', () =>
       page.getByRole('button', { name: 'New event on Wed, Dec 2' }).click(),
     );
-    await opens(page, 'Edit event', () => column(page, '2026-12-02').locator('.card').click());
+    await opens(page, 'Edit event', () => edit(page, column(page, '2026-12-02').locator('.card')));
 
     await show(page, 'Day');
-    await opens(page, 'Edit event', () => page.locator('.event').first().click());
-    await opens(page, 'Edit event', () => page.locator('.soon').first().click());
+    await opens(page, 'Edit event', () => edit(page, page.locator('.event').first()));
+    await opens(page, 'Edit event', () => edit(page, page.locator('.soon').first()));
     await expect(title(page)).toHaveText('Monday, November 30');
   });
 });

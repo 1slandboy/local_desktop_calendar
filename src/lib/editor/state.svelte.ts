@@ -130,19 +130,44 @@ export const openNew = (day: string) =>
     });
   });
 
-export const openEvent = (occurrence: Pick<Occurrence, 'eventId' | 'occurrenceDate'>) =>
+type Clicked = Pick<Occurrence, 'eventId' | 'occurrenceDate'>;
+
+async function storedDraft(occurrence: Clicked): Promise<Draft> {
+  const event = await api.getEvent(occurrence.eventId);
+  const { calendars, zone } = await context(occurrence.occurrenceDate);
+  return new Draft(formFromEvent(event, zone), {
+    eventId: event.id,
+    occurrenceDate: occurrence.occurrenceDate,
+    series: event.repeat !== null,
+    copy: false,
+    calendars,
+    zone,
+    savedFiles: event.attachments.map((a) => a.id),
+  });
+}
+
+export const openEvent = (occurrence: Clicked) => open(() => storedDraft(occurrence));
+
+/** A stored event as a new, unsaved copy. */
+function copyDraft(d: Draft): Draft {
+  return new Draft(copyForm(d.form), {
+    ...d.origin,
+    eventId: null,
+    occurrenceDate: null,
+    series: false,
+    copy: true,
+    savedFiles: null,
+  });
+}
+
+const COPY_READY = 'Copy ready: change anything, then Save';
+
+/** The summary card's Duplicate: as the editor's. */
+export const openCopy = (occurrence: Clicked) =>
   open(async () => {
-    const event = await api.getEvent(occurrence.eventId);
-    const { calendars, zone } = await context(occurrence.occurrenceDate);
-    return new Draft(formFromEvent(event, zone), {
-      eventId: event.id,
-      occurrenceDate: occurrence.occurrenceDate,
-      series: event.repeat !== null,
-      copy: false,
-      calendars,
-      zone,
-      savedFiles: event.attachments.map((a) => a.id),
-    });
+    const draft = copyDraft(await storedDraft(occurrence));
+    notify(COPY_READY);
+    return draft;
   });
 
 export function closeEditor() {
@@ -249,15 +274,8 @@ export function askDeleteOccurrence() {
 export function duplicate() {
   const d = editor.draft;
   if (!d || d.busy) return;
-  editor.draft = new Draft(copyForm(d.form), {
-    ...d.origin,
-    eventId: null,
-    occurrenceDate: null,
-    series: false,
-    copy: true,
-    savedFiles: null,
-  });
-  notify('Copy ready: change anything, then Save');
+  editor.draft = copyDraft(d);
+  notify(COPY_READY);
 }
 
 export async function attachFiles() {

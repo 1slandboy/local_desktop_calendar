@@ -1630,3 +1630,206 @@ fn a_file_that_goes_away_while_staging_is_named() {
     assert_eq!(err, DataError::invalid(COPY_ONE));
     assert!(staging_is_empty(&s));
 }
+
+// ---------- the "from the internet" mark (Zone.Identifier) ----------
+
+#[cfg(windows)]
+const MARK: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.invalid/report.pdf\r\n";
+
+#[cfg(windows)]
+fn mark_of(path: &Path) -> Option<Vec<u8>> {
+    fs::read(zone_stream(path)).ok()
+}
+
+#[cfg(windows)]
+fn stored_path(s: &Setup, event_id: i64, index: usize) -> PathBuf {
+    s.att
+        .store()
+        .file_path(event_id, &s.stored(event_id)[index].1)
+        .unwrap()
+}
+
+/// Found by name in any trash entry.
+#[cfg(windows)]
+fn in_trash(s: &Setup, stored_name: &str) -> PathBuf {
+    let trash = s.att.store().trash_dir();
+    fs::read_dir(&trash)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path().join(stored_name))
+        .find(|p| p.is_file())
+        .expect("the file is in the trash")
+}
+
+#[cfg(windows)]
+#[test]
+fn attaching_keeps_the_mark_of_the_web() {
+    let s = Setup::new();
+    let a = s.source("report.pdf", b"pdf bytes");
+    fs::write(zone_stream(&a), MARK).unwrap();
+    let plain = s.source("plain.txt", b"local");
+    let ev = s
+        .save(
+            None,
+            &with_files(event("Marked"), s.pick(&[&a, &plain]), vec![], vec![]),
+        )
+        .unwrap()
+        .event;
+    let stored = stored_path(&s, ev.id, 0);
+    assert_eq!(fs::read(&stored).unwrap(), b"pdf bytes");
+    assert_eq!(
+        mark_of(&stored).as_deref(),
+        Some(MARK),
+        "the copy keeps Zone.Identifier"
+    );
+    // A file without a mark gets none (and is not refused).
+    assert_eq!(mark_of(&stored_path(&s, ev.id, 1)), None);
+    assert!(staging_is_empty(&s));
+
+    // Duplicate: the copy of a stored file keeps its mark too.
+    let copy = s
+        .save(
+            None,
+            &with_files(
+                event("Marked (copy)"),
+                vec![],
+                vec![ev.attachments[0].id, ev.attachments[1].id],
+                vec![],
+            ),
+        )
+        .unwrap()
+        .event;
+    let copied = stored_path(&s, copy.id, 0);
+    assert_ne!(copied, stored);
+    assert_eq!(mark_of(&copied).as_deref(), Some(MARK));
+    assert_eq!(mark_of(&stored_path(&s, copy.id, 1)), None);
+
+    // Removed: the file in the trash still has it (a rename keeps the stream).
+    let name = s.stored(copy.id)[0].1.clone();
+    s.save(
+        Some(copy.id),
+        &with_files(
+            event("Marked (copy)"),
+            vec![],
+            vec![],
+            vec![copy.attachments[0].id],
+        ),
+    )
+    .unwrap();
+    assert_eq!(mark_of(&in_trash(&s, &name)).as_deref(), Some(MARK));
+    // So does a deleted event's file.
+    let name = s.stored(ev.id)[0].1.clone();
+    delete(&s.data, &s.att, ev.id, &|l| s.log.line(l)).unwrap();
+    assert_eq!(mark_of(&in_trash(&s, &name)).as_deref(), Some(MARK));
+    assert!(!s.log.text().contains("report.pdf"), "no names in the log");
+}
+
+#[cfg(windows)]
+#[test]
+fn only_the_mark_is_copied_and_a_large_one_becomes_a_plain_internet_mark() {
+    let s = Setup::new();
+    let other = s.source("other.txt", b"x");
+    fs::write(format!("{}:hidden", other.display()), b"not copied").unwrap();
+    let big = s.source("big.txt", b"y");
+    let huge = vec![b'a'; usize::try_from(MAX_MARK_BYTES).unwrap() + 1];
+    fs::write(zone_stream(&big), &huge).unwrap();
+    let exact = s.source("exact.txt", b"z");
+    let at_cap = vec![b'b'; usize::try_from(MAX_MARK_BYTES).unwrap()];
+    fs::write(zone_stream(&exact), &at_cap).unwrap();
+    let ev = s
+        .save(
+            None,
+            &with_files(
+                event("Streams"),
+                s.pick(&[&other, &big, &exact]),
+                vec![],
+                vec![],
+            ),
+        )
+        .unwrap()
+        .event;
+    let first = stored_path(&s, ev.id, 0);
+    assert!(fs::read(format!("{}:hidden", first.display())).is_err());
+    assert_eq!(mark_of(&first), None);
+    assert_eq!(
+        mark_of(&stored_path(&s, ev.id, 1)).as_deref(),
+        Some(INTERNET_MARK)
+    );
+    assert_eq!(mark_of(&stored_path(&s, ev.id, 2)), Some(at_cap));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_mark_that_cannot_be_kept_saves_nothing_and_names_the_file() {
+    let s = Setup::with(|st| st.fail_mark = true);
+    let a = s.source("report.pdf", b"pdf bytes");
+    fs::write(zone_stream(&a), MARK).unwrap();
+    let plain = s.source("plain.txt", b"local");
+    let tokens = s.pick(&[&plain, &a]);
+    let err = s
+        .save(
+            None,
+            &with_files(event("Marked"), tokens.clone(), vec![], vec![]),
+        )
+        .unwrap_err();
+    assert_eq!(
+        err,
+        DataError::invalid(
+            "The file \u{201C}report.pdf\u{201D} came from the internet, and the app's folder cannot keep Windows' \
+             \"from the internet\" mark on it, so nothing was saved."
+        )
+    );
+    assert_eq!(s.count("SELECT count(*) FROM events"), 0);
+    assert!(staging_is_empty(&s));
+    assert!(!s.log.text().contains("report.pdf"), "no names in the log");
+    // Files without a mark are never refused for it.
+    let ok = s
+        .save(
+            None,
+            &with_files(event("Plain"), vec![tokens[0].clone()], vec![], vec![]),
+        )
+        .unwrap();
+    assert_eq!(ok.event.attachments.len(), 1);
+}
+
+#[test]
+fn only_not_found_and_no_streams_mean_no_mark() {
+    for code in [2, 3, 87, 123] {
+        assert!(means_no_mark(&io::Error::from_raw_os_error(code)), "{code}");
+    }
+    // Access denied, sharing violation, a drive not ready, a lock, anything else: the plain mark is written.
+    for code in [1, 5, 21, 32, 33, 1117] {
+        assert!(
+            !means_no_mark(&io::Error::from_raw_os_error(code)),
+            "{code}"
+        );
+    }
+    assert!(!means_no_mark(&io::Error::other("unknown")));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_mark_that_cannot_be_read_becomes_a_plain_internet_mark() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let s = Setup::new();
+    let a = s.source("report.pdf", b"pdf bytes");
+    fs::write(zone_stream(&a), MARK).unwrap();
+    // Another app holds the mark stream without sharing it.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(zone_stream(&a))
+        .unwrap();
+    let ev = s
+        .save(
+            None,
+            &with_files(event("Marked"), s.pick(&[&a]), vec![], vec![]),
+        )
+        .unwrap()
+        .event;
+    drop(held);
+    assert_eq!(
+        mark_of(&stored_path(&s, ev.id, 0)).as_deref(),
+        Some(INTERNET_MARK)
+    );
+}

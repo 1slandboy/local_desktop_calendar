@@ -17,7 +17,9 @@ const themes = process.argv.slice(2).length
 const ACTIVE = process.env.DGC_CAPTURE_ACTIVE === '1';
 const PILL = process.env.DGC_CAPTURE_PILL === '1';
 const EDITOR = process.env.DGC_CAPTURE_EDITOR === '1';
-const SUFFIX = PILL ? '-pill' : EDITOR ? '-editor' : '';
+// DGC_CAPTURE_CARD=1 (with the seed): the summary card of a seeded event is open ("-card" suffix).
+const CARD = process.env.DGC_CAPTURE_CARD === '1';
+const SUFFIX = PILL ? '-pill' : EDITOR ? '-editor' : CARD ? '-card' : '';
 
 const form = spawn(
   'powershell',
@@ -82,6 +84,10 @@ for (const theme of themes) {
     if (process.env.DGC_CAPTURE_SEED === '1') await seed(app);
     // DGC_CAPTURE_EDITOR=1: with the event editor open on a new event (files get an "-editor" suffix).
     if (EDITOR) await app.page.getByRole('button', { name: 'New event', exact: true }).click();
+    if (CARD) {
+      await sleep(800); // the seeded events are drawn
+      await app.page.locator('.chip', { hasText: 'Sample review' }).first().click();
+    }
     await sleep(Number(process.env.DGC_CAPTURE_WAIT_MS ?? 1800)); // glass wake-up + entry animation
     if (PILL) {
       await app.page.getByRole('button', { name: 'Hide' }).click();

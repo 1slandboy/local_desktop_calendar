@@ -103,9 +103,15 @@ async function newEvent(title) {
   await sleep(400);
   if (title) await textbox('Title').fill(title);
 }
-async function openChip(day, title) {
-  await chip(day, title).click();
+/** An event's summary card, and in it the Edit button. */
+const editButton = () => page.getByRole('button', { name: 'Edit event', exact: true });
+async function editFrom(event) {
+  await event.click();
+  await editButton().click();
   await dialog().waitFor();
+}
+async function openChip(day, title) {
+  await editFrom(chip(day, title));
   await sleep(400);
 }
 async function save() {
@@ -161,17 +167,17 @@ function yourTime(date, zone, system) {
   return `In your time: ${a.day} ${a.time} – ${a.day === b.day ? '' : `${b.day} `}${b.time}`;
 }
 
-/** Click to the first painted frame with the editor there (or gone). */
-const timed = (selector, wantOpen) =>
+/** Click to the first painted frame with the dialog (the editor, or `what`) there (or gone). */
+const timed = (selector, wantOpen, dialogSelector = '[role="dialog"][aria-modal="true"]') =>
   page.evaluate(
-    async ([what, want]) => {
+    async ([what, want, shown]) => {
       const target = what.startsWith('.')
         ? document.querySelector(what)
         : [...document.querySelectorAll('button')].find(
             (b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === what,
           );
       if (!target) throw new Error(`no button ${what}`);
-      const there = () => !!document.querySelector('[role="dialog"][aria-modal="true"]') === want;
+      const there = () => !!document.querySelector(shown) === want;
       let observer;
       const changed = new Promise((done, fail) => {
         observer = new MutationObserver(() => there() && done());
@@ -186,7 +192,7 @@ const timed = (selector, wantOpen) =>
         requestAnimationFrame(() => setTimeout(() => r(performance.now() - start), 0)),
       );
     },
-    [selector, wantOpen],
+    [selector, wantOpen, dialogSelector],
   );
 
 async function timing(label) {
@@ -196,15 +202,23 @@ async function timing(label) {
   ]) {
     const opening = [];
     const closing = [];
+    const card = [];
     for (let i = 0; i < ROUNDS; i++) {
       await sleep(500);
-      opening.push(await timed(selector, true));
+      // A stored event is reached through its summary card (step 6): that is timed on its own.
+      const stored = what === 'stored event';
+      if (stored) {
+        card.push(await timed(selector, true, '.summary'));
+        await sleep(500);
+      }
+      opening.push(await timed(stored ? 'Edit event' : selector, true));
       await sleep(500);
       closing.push(await timed('Close', false));
     }
     for (const [kind, list] of [
       ['open', opening],
       ['close', closing],
+      ...(card.length ? [['card for', card]] : []),
     ]) {
       const s = [...list].sort((a, b) => a - b);
       const median = Math.round(s[Math.floor(s.length / 2)]);
@@ -445,8 +459,7 @@ try {
   await press(button('Cancel'));
   check('unchanged: Cancel closes at once', await closed());
   await openChip(DAY, '(copy)').catch(async () => {
-    await cell(DAY).locator('.chip').first().click();
-    await dialog().waitFor();
+    await editFrom(cell(DAY).locator('.chip').first());
   });
   await page.keyboard.press('Escape');
   check('unchanged stored event: Esc closes at once', await closed());

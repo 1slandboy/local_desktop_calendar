@@ -69,8 +69,10 @@ async function newEvent(page: Page) {
   await settle(page);
 }
 
+/** Through the summary card (step 6): the event, then Edit. */
 async function openChip(page: Page, day: string, title: string) {
   await chip(page, day, title).click();
+  await page.getByRole('button', { name: 'Edit event', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Edit event' })).toBeVisible();
   await settle(page);
 }

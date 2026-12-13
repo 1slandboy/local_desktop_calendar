@@ -319,7 +319,7 @@ const ZONES: [string, string][] = [
   ['UTC', 'UTC'],
 ];
 
-const zoneLabel = (zone: string) =>
+export const zoneLabel = (zone: string) =>
   ZONES.find(([id]) => id === zone)?.[1] ?? zone.split('/').at(-1)!.replaceAll('_', ' ');
 
 /** The system zone first, then the offered ones, then any stored zone that is not among them. */

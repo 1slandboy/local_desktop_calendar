@@ -20,6 +20,8 @@
     "allow-update-event",
     "allow-check-event",
     "allow-pick-attachments",
+    "allow-open-attachment",
+    "allow-show-attachment",
     "allow-delete-event",
     "allow-delete-occurrence",
     "allow-list-calendars",

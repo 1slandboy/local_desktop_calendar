@@ -29,6 +29,8 @@ class CalendarState {
   occurrences = $state.raw<Occurrence[]>([]);
   todayOccurrences = $state.raw<Occurrence[]>([]);
   truncated = $state(false);
+  /** Counts changes of Windows' time zone or offset: whatever shows times asks again. */
+  zoneChanges = $state(0);
   calendars = $state.raw<Calendar[]>([]);
   accent = $state<Accent | undefined>(undefined);
   // Not drawn, so not reactive.
@@ -200,6 +202,7 @@ function startClock(): () => void {
     // Times are shown in the system zone, so a new zone needs new data even for the same days.
     const moved = zone !== zoneNow();
     zone = zoneNow();
+    if (moved) calendar.zoneChanges++;
     const newDay = today !== calendar.today;
     if (newDay) {
       // A selection that was "today" stays on today.

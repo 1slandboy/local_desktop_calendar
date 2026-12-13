@@ -114,6 +114,8 @@
   --danger: #d63a40;
   --error-bg: rgba(255, 110, 110, 0.18); /* the editor's error box */
   --error-border: rgba(255, 140, 140, 0.5);
+  --confirm-bg: rgba(214, 58, 64, 0.16); /* the summary card's delete bar */
+  --confirm-border: rgba(255, 140, 140, 0.4);
   --cal-work: #6ec1ff;
   --cal-personal: #6fe3a0;
   --cal-family: #c79bff;

@@ -367,14 +367,16 @@ pub fn get_event(conn: &Connection, id: i64) -> Result<Event> {
         .optional()?;
     let mut event = row.ok_or_else(|| DataError::not_found("That event no longer exists."))?;
     event.reminders = reminders_of(conn, "event_reminders", "event_id", id)?;
-    let mut stmt = conn
-        .prepare("SELECT id, file_name, size FROM attachments WHERE event_id = ?1 ORDER BY id")?;
+    let mut stmt = conn.prepare(
+        "SELECT id, file_name, size, stored_name FROM attachments WHERE event_id = ?1 ORDER BY id",
+    )?;
     event.attachments = stmt
         .query_map([id], |r| {
             Ok(Attachment {
                 id: r.get(0)?,
                 file_name: r.get(1)?,
                 size: r.get(2)?,
+                can_open: super::open::can_open(&r.get::<_, String>(3)?),
             })
         })?
         .collect::<rusqlite::Result<_>>()?;

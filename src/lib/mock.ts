@@ -105,14 +105,20 @@ const MOCK_COLORS = [
   '#ff8fc8',
 ];
 
+/** The kinds the core opens directly (OPENABLE in src-tauri/src/data/open.rs, the same list); everything else is
+ * only shown in its folder. */
+const OPENABLE =
+  /^[^:]+\.(pdf|txt|md|csv|docx|xlsx|pptx|png|jpe?g|gif|bmp|webp|tiff?|heic|mp3|wav|m4a|flac|ogg|aac|wma|mp4|mov|mkv|avi|wmv|webm|zip)$/i;
+
 /** Test states for the browser, chosen in the URL: ?seed=1&data=recovered|newer|failed&truncated=1
- * &picker=skipped|cancel|slow|busy (what "Attach files" answers; two files by default)
+ * &picker=skipped|cancel|slow|busy|mixed (what "Attach files" answers; two files by default, "mixed" adds a
+ * macro workbook, which cannot be opened)
  * &gone=1 (saving or deleting an event answers notFound, as if it vanished while the editor was open). */
 export interface MockOptions {
   seed?: boolean;
   data?: 'recovered' | 'newer' | 'failed';
   truncated?: boolean;
-  picker?: 'skipped' | 'cancel' | 'slow' | 'busy';
+  picker?: 'skipped' | 'cancel' | 'slow' | 'busy' | 'mixed';
   gone?: boolean;
 }
 
@@ -122,7 +128,11 @@ export function mockOptionsFromUrl(): MockOptions {
   const picker = q.get('picker');
   return {
     picker:
-      picker === 'skipped' || picker === 'cancel' || picker === 'slow' || picker === 'busy'
+      picker === 'skipped' ||
+      picker === 'cancel' ||
+      picker === 'slow' ||
+      picker === 'busy' ||
+      picker === 'mixed'
         ? picker
         : undefined,
     gone: q.get('gone') === '1',
@@ -241,6 +251,10 @@ function mockData(options: MockOptions = {}) {
       return () => void set.delete(handler);
     };
 
+  const attachment = (id: number) =>
+    [...events.values()].flatMap((e) => e.attachments).find((a) => a.id === id) ??
+    fail('notFound', 'That attached file no longer exists.');
+
   /** The attachment part of a save, checked like the core's: the new list of the event's files. */
   const attach = (old: Attachment[], input: EventInput): Attachment[] => {
     const { add = [], copy = [], remove = [] } = input.attachments ?? {};
@@ -253,7 +267,7 @@ function mockData(options: MockOptions = {}) {
       ),
       ...add.map((token) => {
         const f = chosen.get(token) ?? fail('invalid', 'Choose that file again.');
-        return { id: 0, fileName: f.name, size: f.size };
+        return { id: 0, fileName: f.name, size: f.size, canOpen: OPENABLE.test(f.name) };
       }),
     ].map((a) => ({ ...a, id: nextFile++ }));
     const next = [...old.filter((a) => !remove.includes(a.id)), ...added];
@@ -448,6 +462,7 @@ function mockData(options: MockOptions = {}) {
       const files = [
         { name: n === 1 ? 'Agenda.pdf' : `Agenda ${n}.pdf`, size: 48_213 },
         { name: n === 1 ? 'Floor plan.png' : `Floor plan ${n}.png`, size: 231_004 },
+        ...(options.picker === 'mixed' ? [{ name: 'Budget.xlsm', size: 12_004 }] : []),
       ].map((f, i) => ({ token: `mock-${n}-${i}`, ...f }));
       files.forEach((f) => chosen.set(f.token, f));
       const skipped: SkippedFile[] =
@@ -455,6 +470,18 @@ function mockData(options: MockOptions = {}) {
           ? [{ name: 'Holiday video.mp4', reason: 'This file is larger than 100 MB.' }]
           : [];
       return { files, skipped };
+    },
+    // Nothing is launched here.
+    openAttachment: async (id) => {
+      const file = attachment(id);
+      if (!file.canOpen)
+        fail(
+          'invalid',
+          `“${file.fileName}” cannot be opened from the calendar. Use Show in folder.`,
+        );
+    },
+    showAttachment: async (id) => {
+      attachment(id);
     },
     deleteOccurrence: async (id, occurrenceDate) => {
       vanished();

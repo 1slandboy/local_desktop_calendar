@@ -14,4 +14,4 @@ export function timeLabel(p: Piece): string {
 
 export const titleOf = (p: Piece) => p.occ.title || '(No title)';
 export const plural = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`;
-export const ariaOf = (p: Piece) => `${titleOf(p)}, ${timeLabel(p)} — edit`;
+export const ariaOf = (p: Piece) => `${titleOf(p)}, ${timeLabel(p)} — details`;

@@ -6,7 +6,7 @@
   import { fromKey, monthGrid } from '../lib/datetime';
   import Icon from '../lib/ui/Icon.svelte';
   import { keepScroll } from './actions';
-  import { openEvent } from '../lib/editor/state.svelte';
+  import { anchorKey, openCard } from '../lib/card/state.svelte';
   import { calendar, select } from './state.svelte';
 
   const LIMIT = 200;
@@ -68,7 +68,9 @@
         style:--c={piece.occ.color}
         style:animation-delay={delay(i)}
         aria-label={ariaOf(piece)}
-        onclick={() => openEvent(piece.occ)}
+        data-anchor={anchorKey('row', piece.occ)}
+        data-anchor-day={piece.day}
+        onclick={() => openCard('row', piece)}
       >
         <span class="dot"></span>
         <span class="time">{timeLabel(piece)}</span>
@@ -101,7 +103,9 @@
         style:--c={piece.occ.color}
         style:animation-delay={delay(i + pieces.length)}
         aria-label={ariaOf(piece)}
-        onclick={() => openEvent(piece.occ)}
+        data-anchor={anchorKey('soon', piece.occ)}
+        data-anchor-day={piece.day}
+        onclick={() => openCard('soon', piece)}
       >
         <span class="small-dot"></span>
         <span class="when">{shortDate(piece.day)}</span>

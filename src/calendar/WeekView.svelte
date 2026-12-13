@@ -7,7 +7,8 @@
   import { fromKey } from '../lib/datetime';
   import Icon from '../lib/ui/Icon.svelte';
   import { keepScroll } from './actions';
-  import { openEvent, openNew } from '../lib/editor/state.svelte';
+  import { anchorKey, openCard } from '../lib/card/state.svelte';
+  import { openNew } from '../lib/editor/state.svelte';
   import { calendar, openDay } from './state.svelte';
 
   const LIMIT = 200;
@@ -54,7 +55,9 @@
           style:--c={piece.occ.color}
           style:animation-delay="{i * 60}ms"
           aria-label={ariaOf(piece)}
-          onclick={() => openEvent(piece.occ)}
+          data-anchor={anchorKey('week', piece.occ)}
+          data-anchor-day={piece.day}
+          onclick={() => openCard('week', piece)}
         >
           <span class="time">
             {#if !isBar(piece)}<span class="dot"></span>{/if}{timeLabel(piece)}

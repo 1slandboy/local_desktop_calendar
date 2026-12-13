@@ -7,7 +7,8 @@
   import { fromKey, monthGrid } from '../lib/datetime';
   import Icon from '../lib/ui/Icon.svelte';
   import { onResize } from './actions';
-  import { openEvent, openNew } from '../lib/editor/state.svelte';
+  import { anchorKey, openCard } from '../lib/card/state.svelte';
+  import { openNew } from '../lib/editor/state.svelte';
   import { calendar, openDay } from './state.svelte';
 
   const animate = untrack(() => calendar.motion);
@@ -79,7 +80,9 @@
             class:bar={isBar(piece)}
             style:--c={piece.occ.color}
             aria-label={ariaOf(piece)}
-            onclick={() => openEvent(piece.occ)}
+            data-anchor={anchorKey('chip', piece.occ)}
+            data-anchor-day={piece.day}
+            onclick={() => openCard('chip', piece)}
           >
             {#if !isBar(piece)}<span class="dot"></span>{/if}
             <span class="text">{titleOf(piece)}</span>

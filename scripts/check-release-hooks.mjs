@@ -32,6 +32,9 @@ const MARKERS = [
   'allow-test-set-visibility',
   'test_pick_attachments',
   'allow-test-pick-attachments',
+  // `test_opened` lists open/show requests that test builds record instead of launching anything.
+  'test_opened',
+  'allow-test-opened',
   '--data-dir',
 ];
 
@@ -64,7 +67,7 @@ if (expectHooks && !found.length)
 if (!expectHooks) {
   // The release capability must never grant a test-only command (the static scan covers the compiled ACL).
   const caps = readFileSync('src-tauri/capabilities/default.json', 'utf8');
-  for (const p of ['allow-test-set-visibility', 'allow-test-pick-attachments'])
+  for (const p of ['allow-test-set-visibility', 'allow-test-pick-attachments', 'allow-test-opened'])
     if (caps.includes(p)) problems.push(`capabilities/default.json grants ${p}`);
   const wf = '.github/workflows';
   if (existsSync(wf)) {

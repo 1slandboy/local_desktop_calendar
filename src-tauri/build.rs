@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "update_event",
     "check_event",
     "pick_attachments",
+    "open_attachment",
+    "show_attachment",
     "delete_event",
     "delete_occurrence",
     "list_calendars",
@@ -21,7 +23,7 @@ const COMMANDS: &[&str] = &[
     "get_settings",
     "set_settings",
 ];
-/// Test builds add the visibility command and the attach-without-dialog command (permission in the test build's own capability).
+/// Test builds add the visibility command, the attach-without-dialog command and the recorded open requests (permission in the test build's own capability).
 const TEST_COMMANDS: &[&str] = &[
     "shell_state",
     "collapse",
@@ -30,6 +32,7 @@ const TEST_COMMANDS: &[&str] = &[
     "transition_ready",
     "test_set_visibility",
     "test_pick_attachments",
+    "test_opened",
     "data_status",
     "list_occurrences",
     "get_event",
@@ -37,6 +40,8 @@ const TEST_COMMANDS: &[&str] = &[
     "update_event",
     "check_event",
     "pick_attachments",
+    "open_attachment",
+    "show_attachment",
     "delete_event",
     "delete_occurrence",
     "list_calendars",
@@ -101,6 +106,7 @@ fn main() {
         for name in [
             "test_set_visibility",
             "test_pick_attachments",
+            "test_opened",
             "test_window_alpha",
             "test_cloak",
         ] {

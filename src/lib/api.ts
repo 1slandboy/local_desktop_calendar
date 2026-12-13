@@ -116,6 +116,8 @@ export interface Attachment {
   id: number;
   fileName: string;
   size: number;
+  /** false: the core will not open this type; offer "Show in folder" instead. */
+  canOpen: boolean;
 }
 
 /** A stored event or series ("Event" would clash with the DOM type). */
@@ -273,6 +275,10 @@ export interface Api {
   deleteOccurrence(id: number, occurrenceDate: string): Promise<void>;
   /** The core's file dialog. Cancel gives empty lists; a second call while it is open rejects 'invalid'. */
   pickAttachments(): Promise<PickedFiles>;
+  /** Asks Windows to open a stored attachment; the message of a rejection is ready to show. */
+  openAttachment(id: number): Promise<void>;
+  /** Shows the attachment's file in its folder. */
+  showAttachment(id: number): Promise<void>;
   /** The same validation as saving; `id` null for a new event. */
   checkEvent(id: number | null, input: EventInput): Promise<EventCheck>;
   listCalendars(): Promise<Calendar[]>;
@@ -307,6 +313,8 @@ const tauriApi: Api = {
   deleteOccurrence: (id, occurrenceDate) => call<void>('delete_occurrence', { id, occurrenceDate }),
   pickAttachments: () => call<PickedFiles>('pick_attachments'),
   checkEvent: (id, input) => call<EventCheck>('check_event', { id, input }),
+  openAttachment: (id) => call<void>('open_attachment', { id }),
+  showAttachment: (id) => call<void>('show_attachment', { id }),
   listCalendars: () => call<Calendar[]>('list_calendars'),
   setCalendarHidden: (id, hidden) => call<void>('set_calendar_hidden', { id, hidden }),
   getCalendarReminders: (id) => call<Reminder[]>('get_calendar_reminders', { id }),

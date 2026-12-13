@@ -158,6 +158,9 @@ pub struct Attachment {
     pub id: i64,
     pub file_name: String,
     pub size: i64,
+    /// Whether `open_attachment` opens it (a common document, picture, audio, video or zip type); otherwise the page
+    /// offers only "Show in folder". Decided by the core (`open::can_open`), the same rule the command enforces.
+    pub can_open: bool,
 }
 
 /// A stored event or series, as the editor and the summary card need it.

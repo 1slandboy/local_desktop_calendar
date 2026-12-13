@@ -10,6 +10,7 @@ pub mod db;
 pub mod error;
 pub mod migrate;
 pub mod model;
+pub mod open;
 pub mod repeat;
 pub mod store;
 pub mod time;
@@ -19,6 +20,9 @@ pub mod validate;
 pub mod commands;
 #[cfg(target_os = "windows")]
 pub mod file_dialog;
+/// The real launch of an attachment; test builds launch nothing.
+#[cfg(all(target_os = "windows", not(feature = "test-hooks")))]
+pub mod launch;
 
 #[cfg(test)]
 mod test_util;

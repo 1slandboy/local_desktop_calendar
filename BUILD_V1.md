@@ -287,7 +287,8 @@ Decided at step 5:
 - **Solid panel:** the editor panel is the theme's panel colour **without transparency and without a backdrop blur**.
   In the transparent window the blur had no effect and the calendar could be read through the panel.
 - **Opening:** New event and the day `+` buttons open a new event (9:00–10:00 AM on that day, calendar Personal). Until
-  the summary card exists (step 6), clicking an event opens it in the editor. An empty title saves as "(No title)".
+  the summary card exists (step 6), clicking an event opens it in the editor (from step 6 the card comes first, 4.7). An
+  empty title saves as "(No title)".
 - **Unsaved changes:** Cancel, × and Esc close at once when nothing was changed, and otherwise ask "Discard changes?"
   first. A half-filled form survives collapsing to the pill.
 - **Repeating events:** the editor shows the **series'** start and end (not the clicked date) with a note that changes
@@ -316,6 +317,28 @@ or backdrop blur, not `var(--panel)` + blur as written below.
   calendar name. Rows without data are hidden.
 - Delete on a repeating event shows an inline red-tinted bar: "Delete repeating event"
   [This event] [All events] [Cancel].
+
+Decided at step 6:
+
+- **Flow:** clicking an event (month chip, week card, Day or Coming up row) opens the card; New event and `+` still open
+  the editor. Edit and Duplicate close the card and open the editor; closing the editor returns to the calendar. The
+  card closes on Esc, on a view or date change and on a click outside; clicking another event switches to it. An open
+  card survives collapsing to the pill. Description and location are plain text (no clickable links).
+- **Delete:** a single event is confirmed in an inline bar, like the editor; for a repeating event the bar above is the
+  confirmation.
+- **A click outside** closes the card **and still does what was clicked** (no blocking layer).
+- **A long card** that does not fit from the event's edge slides up or down to use the widget's height before it
+  scrolls.
+- **Attachments:** the page sends only the attachment's id; the core finds the file, checks it is an ordinary file in
+  that event's folder and asks Windows to open it (no plugin). Only common document, picture, audio, video and zip types
+  open directly. Everything else, including programs, scripts and **Office files that can contain macros**
+  (`.docm`, `.xlsm`, `.pptm` and similar, **including the old `.doc`, `.xls` and `.ppt` formats**), gets
+  "Show in folder"; so do `.odt`, `.ods` and `.odp` (they can carry macros) and `.rtf` (embedded-object exploits).
+  A missing file is named in a message. Test builds
+  record the request and launch nothing.
+- **"From the internet" mark:** attaching keeps Windows' mark (`Zone.Identifier`) on the copy, so SmartScreen and
+  Office's Protected View still apply. **Files attached before step 6 do not have it** (it was lost when they were
+  copied and cannot be recovered).
 
 ### 4.8 Calendars popover
 
@@ -528,6 +551,8 @@ Carried over from earlier steps (part of "Done when" for that step):
     dialog in a short-lived helper process: show the plan and get approval before building it.
     Result (test build): opened and cancelled three times, +1.5 MB; used by hand once (browse, pick a file), 11 MB lower
     70 s after it closed. No helper process.
+    **Correction (step 6, release build):** after real use of the dialog the app read 212.6 MB, against 156 to 159 MB
+    fresh. The step 5 test-build result does not hold; see the pre-release memory item.
   - [x] Before saving a series whose start or repeat rule changed, warn that its deleted occurrences come back
     (`deletedOccurrences` from `get_event`, 4.14).
 - **Step 9:**
@@ -617,6 +642,10 @@ Required checks before release:
   trips. Step 4 release build: 152 MB fresh, 174 MB after 50 round trips (pill 137 and 167 MB), idle CPU about 0 %;
   the page's DOM, listeners and JavaScript heap stay flat over 100 round trips. Step 5 release build: 156 MB fresh, 166 MB after 50 round trips
   (pill 139 and 167 MB);
+  Step 6 release build: 159 MB fresh, 170 MB after 50 round trips (pill 142 and 172 MB). By hand, one run each:
+  **opening an attachment and Show in folder** took a fresh 156 MB to 196 MB, settling at 178 MB; after using the **file
+  dialog** the app read 213 MB (237 MB after also opening, 202 MB a few minutes later). Both load Windows shell code
+  into the app. To decide: run the dialog and the launches in a short-lived helper process (plan and approval first).
   **One-off reading to keep an eye on:** the first run after building read 274 MB fresh (CPU 1.2 %); the rerun of the
   same exe read 156 MB. Cause unknown. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
   decide the final budget.

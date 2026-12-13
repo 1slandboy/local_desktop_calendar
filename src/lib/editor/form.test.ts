@@ -51,7 +51,7 @@ const stored = (patch: Partial<CalendarEvent> = {}): CalendarEvent => ({
   tzEnd: 'Europe/Paris',
   repeat: null,
   reminders: [],
-  attachments: [{ id: 4, fileName: 'a.txt', size: 1 }],
+  attachments: [{ id: 4, fileName: 'a.txt', size: 1, canOpen: true }],
   deletedOccurrences: 0,
   createdAt: 0,
   updatedAt: 0,

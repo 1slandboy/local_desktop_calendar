@@ -323,7 +323,7 @@ const MAX_NAMED: usize = 3;
 
 /// `“a”`, `“a” and “b”`, `“a”, “b”, “c” and 2 more`. Invisible format characters and control characters are taken
 /// out (a name from the database could have been edited by hand).
-fn name_list(names: &[&str]) -> String {
+pub(super) fn name_list(names: &[&str]) -> String {
     let quoted: Vec<String> = names
         .iter()
         .take(MAX_NAMED)
@@ -415,6 +415,61 @@ fn check_sources(sources: &[Source]) -> Result<()> {
     ))
 }
 
+/// The mark could not be kept on the copy (see `Store::keep_mark`).
+fn mark_error(source: &Source) -> DataError {
+    DataError::invalid(format!(
+        "The file {} came from the internet, and the app's folder cannot keep Windows' \"from the internet\" mark on \
+         it, so nothing was saved.",
+        name_list(&[source.file_name.as_str()])
+    ))
+}
+
+/// The stream where Windows keeps the "from the internet" mark of `path`.
+pub fn zone_stream(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(":Zone.Identifier");
+    PathBuf::from(s)
+}
+
+/// A larger mark is not copied (a plain Internet-zone mark is written instead).
+pub const MAX_MARK_BYTES: u64 = 16 * 1024;
+/// The mark written when the source's mark is there but cannot be read or is too large.
+pub const INTERNET_MARK: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
+
+/// Whether an error opening the source's mark stream means that it has none: the stream is not there
+/// (`ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`) or the drive has no streams, such as FAT32
+/// (`ERROR_INVALID_PARAMETER`, `ERROR_INVALID_NAME`). Any other error may hide a mark.
+fn means_no_mark(e: &io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(2 | 3 | 87 | 123))
+}
+
+/// The source's mark: `None` when it has none, else the bytes to keep. A mark that may be there but cannot be read
+/// (any other error), or is too large, becomes a plain Internet-zone mark.
+fn read_mark(src: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = match fs::File::open(zone_stream(src)) {
+        Ok(f) => f,
+        Err(e) if means_no_mark(&e) => return None,
+        Err(_) => return Some(INTERNET_MARK.to_vec()),
+    };
+    let mut bytes = Vec::new();
+    match file.take(MAX_MARK_BYTES + 1).read_to_end(&mut bytes) {
+        Ok(n) if n as u64 <= MAX_MARK_BYTES => Some(bytes),
+        _ => Some(INTERNET_MARK.to_vec()),
+    }
+}
+
+/// Writes `mark` as the new file `dest`'s mark (the stream must not exist yet) and flushes it.
+fn write_mark(dest: &Path, mark: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    let mut out = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(zone_stream(dest))?;
+    out.write_all(mark)?;
+    out.sync_all()
+}
+
 fn journal_error() -> DataError {
     DataError::internal(
         "The change could not be recorded in the app's folder (the disk may be full). Nothing was saved.",
@@ -461,6 +516,9 @@ pub struct Store {
     /// Tests only: a rollback cannot move its files back.
     #[cfg(test)]
     fail_rollback: bool,
+    /// Tests only: the "from the internet" mark cannot be written (as on a folder without streams).
+    #[cfg(test)]
+    fail_mark: bool,
 }
 
 /// Copies made for one save. Dropped without being placed, it removes its own copies (by their exact paths, one by
@@ -551,6 +609,8 @@ impl Store {
             fail_place_at: None,
             #[cfg(test)]
             fail_rollback: false,
+            #[cfg(test)]
+            fail_mark: false,
         }
     }
 
@@ -639,15 +699,37 @@ impl Store {
         let copied = io::copy(&mut src.take(self.max_file + 1), &mut out);
         let result = match copied {
             Ok(n) if !self.check_size(n) => Err(too_large_error()),
-            Ok(n) => out.sync_all().map(|()| n).map_err(|_| store_error()),
+            Ok(n) => self
+                .keep_mark(source, dest)
+                .and_then(|()| out.sync_all().map(|()| n).map_err(|_| store_error())),
             Err(e) if e.kind() == io::ErrorKind::StorageFull => Err(store_error()),
             Err(_) => Err(source_error(source)),
         };
         drop(out);
         if result.is_err() {
-            let _ = fs::remove_file(dest); // our own partial copy, created above
+            let _ = fs::remove_file(dest); // our own partial copy (and its mark), created above
         }
         result
+    }
+
+    /// Keeps Windows' "from the internet" mark (BUILD_V1.md 4.7, decided at step 6): the source's `Zone.Identifier`
+    /// stream is copied onto `dest`, so SmartScreen and Office's Protected View still apply to the stored copy. Only
+    /// that stream is copied, at most `MAX_MARK_BYTES` (it is untrusted input). No stream: nothing to do, never an
+    /// error. A stream that is there but cannot be read, or is too large, becomes a plain Internet-zone mark rather
+    /// than being dropped. A mark that cannot be written (a folder without streams, such as FAT32) fails the copy,
+    /// naming the file: the mark is never dropped silently. Renames (staging, event folder, trash) keep the stream.
+    fn keep_mark(&self, source: &Source, dest: &Path) -> Result<()> {
+        let Some(src) = source.path.as_deref().filter(|_| cfg!(windows)) else {
+            return Ok(());
+        };
+        let Some(mark) = read_mark(src) else {
+            return Ok(());
+        };
+        #[cfg(test)]
+        if self.fail_mark {
+            return Err(mark_error(source));
+        }
+        write_mark(dest, &mark).map_err(|_| mark_error(source))
     }
 
     /// Renames the staged files into the event's folder (never replacing anything).
@@ -1152,10 +1234,10 @@ pub(crate) mod nofollow {
 
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{
-        DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY,
+        DELETE, FILE_ACCESS_RIGHTS, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY,
         FILE_ATTRIBUTE_REPARSE_POINT, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED,
-        FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_MODE,
+        FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_MODE,
         FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FileDispositionInfo, FileRenameInfo,
         GetFinalPathNameByHandleW, SYNCHRONIZE, SetFileInformationByHandle,
     };
@@ -1249,17 +1331,43 @@ pub(crate) mod nofollow {
             Self::open_with(path, FILE_SHARE_READ | FILE_SHARE_WRITE)
         }
 
+        /// For checking where a file sits (opening or showing it): read access only, pinned like `open_pinned` while
+        /// held. When another program holds the folder in a way that refuses the pin (a sharing violation, for
+        /// example a handle with delete access), it is opened unpinned instead, with the same checks. Other errors
+        /// (including a sharing violation of the unpinned open) are returned as they are.
+        pub fn open_to_check(path: &Path) -> io::Result<Self> {
+            const ERROR_SHARING_VIOLATION: i32 = 32;
+            let access = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+            match Self::open_access(path, access, FILE_SHARE_READ | FILE_SHARE_WRITE) {
+                Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => Self::open_access(
+                    path,
+                    access,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                ),
+                other => other,
+            }
+        }
+
         fn open_with(path: &Path, share: FILE_SHARE_MODE) -> io::Result<Self> {
+            Self::open_access(
+                path,
+                FILE_LIST_DIRECTORY
+                    | FILE_TRAVERSE
+                    | FILE_ADD_FILE
+                    | FILE_ADD_SUBDIRECTORY
+                    | FILE_READ_ATTRIBUTES
+                    | SYNCHRONIZE,
+                share,
+            )
+        }
+
+        fn open_access(
+            path: &Path,
+            access: FILE_ACCESS_RIGHTS,
+            share: FILE_SHARE_MODE,
+        ) -> io::Result<Self> {
             let handle = fs::OpenOptions::new()
-                .access_mode(
-                    (FILE_LIST_DIRECTORY
-                        | FILE_TRAVERSE
-                        | FILE_ADD_FILE
-                        | FILE_ADD_SUBDIRECTORY
-                        | FILE_READ_ATTRIBUTES
-                        | SYNCHRONIZE)
-                        .0,
-                )
+                .access_mode(access.0)
                 .share_mode(share.0)
                 .custom_flags((FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).0)
                 .open(path)?;
@@ -1359,6 +1467,45 @@ pub(crate) mod nofollow {
         }
         item.delete()
     }
+
+    /// For opening or showing a file: `path` opened without following links must be a plain file whose real location
+    /// is directly in the folder `parent` (a final path) under its own name. Returns the open handle and that real
+    /// location.
+    ///
+    /// The handle pins the file while it is held: it reads data and does not share delete, so nobody can rename,
+    /// replace or delete the file meanwhile (a share mode only counts for a handle with data access). Others can still
+    /// read and write it. When another app holds the file in a way that refuses this (a sharing violation), the file
+    /// is opened with read-attributes access only, which no app can refuse; that app's own handle then keeps the file
+    /// in place unless it shares delete itself.
+    pub fn pinned_file_in(parent: &OsStr, path: &Path) -> io::Result<(fs::File, OsString)> {
+        const ERROR_SHARING_VIOLATION: i32 = 32;
+        let name = path
+            .file_name()
+            .ok_or_else(|| io::Error::other("no name"))?;
+        let flags = (FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS).0;
+        let pinned = fs::OpenOptions::new()
+            .access_mode((FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE).0)
+            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
+            .custom_flags(flags)
+            .open(path);
+        let file = match pinned {
+            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => fs::OpenOptions::new()
+                .access_mode((FILE_READ_ATTRIBUTES | SYNCHRONIZE).0)
+                .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE).0)
+                .custom_flags(flags)
+                .open(path)?,
+            other => other?,
+        };
+        let attributes = file.metadata()?.file_attributes();
+        if attributes & (FILE_ATTRIBUTE_REPARSE_POINT.0 | FILE_ATTRIBUTE_DIRECTORY.0) != 0 {
+            return Err(io::Error::other("not a plain file"));
+        }
+        let final_path = final_path_of(&file)?;
+        if final_path != child(parent, name) {
+            return Err(io::Error::other("not where it should be"));
+        }
+        Ok((file, final_path))
+    }
 }
 
 /// Elsewhere (the app ships for Windows only): the same checks by path.
@@ -1425,6 +1572,10 @@ pub(crate) mod nofollow {
         pub fn open_pinned(path: &Path) -> io::Result<Self> {
             Self::open(path)
         }
+
+        pub fn open_to_check(path: &Path) -> io::Result<Self> {
+            Self::open(path)
+        }
     }
 
     pub fn move_into(
@@ -1454,6 +1605,18 @@ pub(crate) mod nofollow {
             return Err(io::Error::other("not a plain file of the trash"));
         }
         item.delete()
+    }
+
+    pub fn pinned_file_in(parent: &OsStr, path: &Path) -> io::Result<(fs::File, OsString)> {
+        let name = path
+            .file_name()
+            .ok_or_else(|| io::Error::other("no name"))?;
+        let item = Item::open(path)?;
+        let final_path = item.final_path()?;
+        if item.is_reparse()? || item.is_dir()? || final_path != child(parent, name) {
+            return Err(io::Error::other("not a plain file"));
+        }
+        Ok((fs::File::open(path)?, final_path))
     }
 }
 
