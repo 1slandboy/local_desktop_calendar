@@ -35,5 +35,6 @@ Read `BUILD_V1.md` first. It is the single source of truth for v1. The visual re
 ## Checks to run before finishing a step
 
 - Rust (`src-tauri/`): `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo test`, `cargo audit`, `cargo deny check`
+  `cargo test`, `cargo test --features test-hooks` (the shell helper's end-to-end tests run only there), `cargo audit`,
+  `cargo deny check`
 - UI: `pnpm check`, `pnpm lint`, `pnpm test`, `pnpm test:e2e`, `pnpm build && pnpm check:bundle`

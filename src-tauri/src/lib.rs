@@ -1,6 +1,7 @@
 //! Desktop Glass Calendar core.
 
 pub mod data;
+pub mod helper;
 pub mod shell;
 
 #[cfg(target_os = "windows")]
@@ -34,11 +35,26 @@ fn install_test_panic_log() {
 }
 
 pub fn run() {
+    // The shell helper (BUILD_V1.md 4.15) branches off before anything else: no Tauri, WebView2, single instance,
+    // autostart, app.log or database.
+    #[cfg(target_os = "windows")]
+    if let Some(code) = helper::run_if_requested() {
+        std::process::exit(code);
+    }
     scrub_debug_port_env();
     #[cfg(feature = "test-hooks")]
     install_test_panic_log();
     run_app();
 }
+
+/// The app's built-in configuration (the one place it is generated, so the assets are in the exe once).
+fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
+/// The app's identifier (`app.desktopglasscalendar`, or a test build's own): its data folder's name. Set by build.rs
+/// from the same config as `context()`, so the shell helper need not build the context to know it.
+pub(crate) const IDENTIFIER: &str = env!("DGC_IDENTIFIER");
 
 #[cfg(target_os = "windows")]
 fn run_app() {
@@ -170,7 +186,7 @@ fn run_app() {
             }
             _ => {}
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while building Desktop Glass Calendar")
         .run(|app, event| {
             if let RunEvent::Exit = event {
@@ -193,6 +209,14 @@ fn run_app() {
 #[cfg(not(target_os = "windows"))]
 fn run_app() {
     tauri::Builder::default()
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("error while running Desktop Glass Calendar");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_identifier_constant_is_the_configs() {
+        assert_eq!(super::IDENTIFIER, super::context().config().identifier);
+    }
 }

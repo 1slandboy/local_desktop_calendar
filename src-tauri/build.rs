@@ -94,7 +94,36 @@ fn build_info() -> String {
     )
 }
 
+/// The identifier of the Tauri config this build uses: `tauri.conf.json`, then `tauri.windows.conf.json`, then the
+/// `--config` files the Tauri CLI passes in `TAURI_CONFIG` (merged the same way tauri-build merges them). The shell
+/// helper finds the data folder from it without building the whole Tauri context.
+fn identifier() -> String {
+    let read = |text: &str| -> Option<String> {
+        serde_json::from_str::<serde_json::Value>(text)
+            .ok()?
+            .get("identifier")?
+            .as_str()
+            .map(str::to_owned)
+    };
+    let mut id = read(&std::fs::read_to_string("tauri.conf.json").expect("tauri.conf.json"))
+        .expect("tauri.conf.json has an identifier");
+    if let Some(platform) = std::fs::read_to_string("tauri.windows.conf.json")
+        .ok()
+        .and_then(|t| read(&t))
+    {
+        id = platform;
+    }
+    if let Some(merged) = std::env::var("TAURI_CONFIG").ok().and_then(|t| read(&t)) {
+        id = merged;
+    }
+    id
+}
+
 fn main() {
+    println!("cargo:rerun-if-changed=tauri.conf.json");
+    println!("cargo:rerun-if-changed=tauri.windows.conf.json");
+    println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
+    println!("cargo:rustc-env=DGC_IDENTIFIER={}", identifier());
     let test_build = std::env::var_os("CARGO_FEATURE_TEST_HOOKS").is_some();
     if test_build {
         println!("cargo:rustc-env=DGC_BUILD_INFO={}", build_info());

@@ -5,11 +5,14 @@
 //   node scripts/check-release-hooks.mjs --static-only   skip launching the app
 //   node scripts/check-release-hooks.mjs --expect-hooks <test-exe>   self-test: the TEST build must be flagged
 //
+// The shell helper (`--shell-helper`, BUILD_V1.md 4.15) is checked at runtime too: asked to answer nonsense through
+// the test environment, a release helper must ignore it. The request is refused before the helper looks at any
+// folder, so it touches nothing and shows nothing.
 // Static: the exe must not contain any test-hook marker string. Runtime: launched with a WebView2
 // remote-debugging port requested through the environment, the app must NOT open that port. The real release exe is
 // never launched (it would open the real data folder): the runtime part uses `pnpm build:measure`, the same code
 // under the .test.dev identifier.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createConnection } from 'node:net';
 
@@ -36,6 +39,10 @@ const MARKERS = [
   'test_opened',
   'allow-test-opened',
   '--data-dir',
+  // The shell helper's fakes (BUILD_V1.md 4.15): fixed paths instead of the dialog, a recorder instead of a launch.
+  'DGC_TEST_HELPER_PICK',
+  'DGC_TEST_HELPER_RECORD',
+  'disable-owner-and-crash',
 ];
 
 const runtimeExe =
@@ -103,6 +110,23 @@ async function portOpen(port) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ---- runtime: the shell helper must ignore the test environment in a release build
+function helperIgnoresTestEnv(exePath) {
+  const r = spawnSync(exePath, ['--shell-helper'], {
+    input: '{"kind":"show","eventId":1,"storedName":"not-a-stored-name","owner":0}\n',
+    env: { ...process.env, DGC_TEST_HELPER_END: 'garbled' },
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+  });
+  const line = (r.stdout ?? '').split('\n')[0].trim();
+  return line === '{"reply":"failed","failure":{"why":"badRequest"}}'
+    ? 'ignored'
+    : line.startsWith('{"reply":"done"')
+      ? 'obeyed'
+      : `unexpected (${r.error ? r.error.code : `exit ${r.status}`})`;
+}
+
 if (!staticOnly) {
   if (!existsSync(runtimeExe)) {
     console.error(`Executable for the runtime check not found: ${runtimeExe} (pnpm build:measure)`);
@@ -143,6 +167,13 @@ if (!staticOnly) {
       problems.push('self-test failed: the test build did not open the debug port');
   }
   app.kill();
+
+  const helper = helperIgnoresTestEnv(runtimeExe);
+  notes.push(`runtime: the shell helper ${helper} the test environment`);
+  if (!expectHooks && helper !== 'ignored')
+    problems.push(`release shell helper did not ignore the test environment: ${helper}`);
+  if (expectHooks && helper !== 'obeyed')
+    problems.push(`self-test failed: the test build's shell helper ${helper} the test environment`);
 }
 
 for (const n of notes) console.log(n);

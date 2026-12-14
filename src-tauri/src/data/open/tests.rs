@@ -606,3 +606,70 @@ fn test_builds_record_requests_and_keep_the_last_hundred() {
         serde_json::json!({ "kind": "open", "id": 104 })
     );
 }
+
+// ---------- the shell helper's answers (BUILD_V1.md 4.15) ----------
+
+#[test]
+fn a_located_target_names_the_event_and_stored_name_for_the_helper() {
+    let s = Setup::new();
+    let ev = s.event_with(&["Agenda.pdf"]);
+    let target = s.locate(ev.attachments[0].id, Kind::Open).unwrap();
+    assert_eq!(target.event_id, ev.id);
+    assert_eq!(target.stored_name, s.stored_name(ev.attachments[0].id));
+    assert!(valid_stored_name(&target.stored_name));
+}
+
+#[test]
+fn every_helper_answer_becomes_a_plain_result_for_the_page() {
+    use crate::helper::protocol::{Failure, Outcome, Reply};
+    let name = "Agenda.pdf";
+    let answer = |kind, outcome: Outcome| helper_result(kind, &outcome, name);
+    let failed = |f| Outcome::Reply(Reply::failed(f));
+    assert_eq!(answer(Kind::Open, Outcome::Reply(Reply::Done {})), Ok(()));
+    assert_eq!(answer(Kind::Show, Outcome::Reply(Reply::Done {})), Ok(()));
+    // The same messages as when the app finds the problem itself.
+    assert_eq!(
+        answer(Kind::Open, failed(Failure::Missing)),
+        Err(missing_error(name))
+    );
+    assert_eq!(
+        answer(Kind::Show, failed(Failure::NotPlain)),
+        Err(not_plain_error(name))
+    );
+    assert_eq!(
+        answer(Kind::Open, failed(Failure::Busy)),
+        Err(busy_file_error(name))
+    );
+    assert_eq!(
+        answer(Kind::Open, failed(Failure::NotOpenable)),
+        Err(not_openable_error(name))
+    );
+    assert_eq!(
+        answer(Kind::Open, failed(Failure::Launch { code: 1155 })),
+        Err(launch_error(Kind::Open, 1155, name).unwrap())
+    );
+    // A cancelled prompt needs no message.
+    assert_eq!(
+        answer(Kind::Open, failed(Failure::Launch { code: 1223 })),
+        Ok(())
+    );
+    // A helper that did not work is never hidden.
+    for outcome in [
+        failed(Failure::BadRequest),
+        failed(Failure::Owner),
+        failed(Failure::Dialog { code: -1 }),
+        failed(Failure::DataFolder),
+        Outcome::Reply(Reply::Picked { paths: vec![] }),
+        Outcome::NotStarted { os_error: Some(2) },
+        Outcome::Stopped {
+            exit_code: Some(-1_073_740_791),
+        },
+        Outcome::Garbled,
+    ] {
+        for kind in [Kind::Open, Kind::Show] {
+            let err = answer(kind, outcome.clone()).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::Internal, "{outcome:?}");
+            assert!(err.message.contains("Try again"), "{err}");
+        }
+    }
+}

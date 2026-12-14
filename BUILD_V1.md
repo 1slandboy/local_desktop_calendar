@@ -494,6 +494,60 @@ the blur). Respect Windows "reduce animations": no motion.
 
 ---
 
+### 4.15 Shell helper process (decided after step 6)
+
+The Windows file dialog, opening an attachment and "Show in folder" load Windows shell code that stays in the process.
+They run in a short-lived **helper process** so that the memory goes away when it exits.
+
+- The helper is **the same exe** started with `--shell-helper`. It branches off before Tauri, WebView2, single instance,
+  autostart, the app log and the database: it never registers autostart, never opens or changes the database, and is
+  never blocked by, or forwarded to, the running app (tested).
+- **One helper per action**, which does one job and exits.
+- **Talking:** only the helper's standard input and output (private pipes): one request, one reply. No sockets, ports,
+  named pipes or network use.
+- **Open and Show:** the request has the event's id and the stored file name, never a path. The helper finds the data
+  folder itself, repeats every check of 4.7 and holds the file while Windows takes it.
+- **File dialog:** returns the chosen paths (they can be anywhere) without reading the files; the app turns them into
+  tokens as before, so the page still never sees a path.
+- If the helper cannot start or crashes, an **error message** is shown (no fallback inside the app) and the widget is
+  left usable. If the app quits, an open dialog's helper exits; opened files stay open.
+- **RAM measurement** on the release exe, step 6 build against the helper build: five runs per action (dialog, open,
+  show), each from a fresh start, read before, 30 s after and 3 min after; median and worst. Report both all child
+  processes (as in earlier steps) and the app plus WebView2 only, with the helper and opened programs listed
+  separately. Success: 3 min after each action within about 10 MB of the start.
+- Scripted runs never log or capture anything from the user's real folders, recent files or Quick Access in the dialog.
+- One commit of its own, with no step tag.
+
+**Result (release exe, scripted, five runs per action, all 50 runs succeeded).** Memory added 3 min after the action,
+app plus WebView2, MB, median (worst). Runs started at 142 to 145 MB; WebView2 accessibility was forced on so the script
+could drive the page, and the dialog browsed a folder of made-up pictures.
+
+| Action | Step 6 build | Helper build |
+| --- | --- | --- |
+| File dialog | 43.2 (45.8) | 37.3 (39.9) |
+| Editor only (control) | 34.9 (37.6) | 35.5 (37.7) |
+| Open a file | 21.2 (24.5) | 23.2 (25.4) |
+| Show in folder | 21.9 (24.3) | 21.2 (22.3) |
+| Summary card only (control) | 22.7 (25.5) | 20.1 (26.4) |
+
+Counting all child processes (the earlier method) gives the same figures except "Open a file" on the step 6 build, 99.0
+(101.2), where the opened Notepad was still the app's child.
+
+- **The 10 MB goal was not met.** The controls show that the editor and the card cost that much by themselves.
+- What the helper gains: about 6 MB less after the file dialog (step 6 kept about 8 MB beyond the editor's cost and 60
+  extra GDI objects; the helper build about 2 MB and none). Open and Show: no measurable difference.
+- Kept anyway (decided): third-party shell extensions in the file dialog now run outside the widget.
+
+**Known limits (accepted):**
+
+- A **frozen file dialog** ends only on Quit: its helper has no deadline, because a person may leave the dialog open as
+  long as they like. Until then the widget stays disabled and "Attach files" reports that the dialog is already open.
+- **A stuck launch slot (very unlikely):** if another part of the app started a process at the exact moment a helper was
+  started, that process could keep the helper's output pipe open; the slot would then stay taken until restart, also
+  after the 5-minute deadline. After 4 such cases, opening files would report busy.
+
+---
+
 ## 5. Problems we already hit (do not repeat them)
 
 | Problem in the prototype | Rule for v1 |
@@ -553,6 +607,7 @@ Carried over from earlier steps (part of "Done when" for that step):
     70 s after it closed. No helper process.
     **Correction (step 6, release build):** after real use of the dialog the app read 212.6 MB, against 156 to 159 MB
     fresh. The step 5 test-build result does not hold; see the pre-release memory item.
+    Later measured with control runs (4.15): most of that was the editor itself; the dialog kept about 8 MB.
   - [x] Before saving a series whose start or repeat rule changed, warn that its deleted occurrences come back
     (`deletedOccurrences` from `get_event`, 4.14).
 - **Step 9:**
@@ -571,6 +626,7 @@ anything visible.
 
 - Rust (`src-tauri/`): `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test`, `cargo audit`, `cargo deny check` (licences + advisories).
+- `cargo test --features test-hooks` too: the shell helper's end-to-end tests (4.15) only run in the test build.
 - UI: `pnpm check` (svelte-check), `pnpm lint`, `pnpm test` (Vitest), `pnpm test:e2e`
   (Playwright against the Vite dev server with a mocked `api.ts`, screenshots in 4 themes).
 - Token rule: a test fails if a themed component contains raw white colours (section 5).
@@ -646,6 +702,12 @@ Required checks before release:
   **opening an attachment and Show in folder** took a fresh 156 MB to 196 MB, settling at 178 MB; after using the **file
   dialog** the app read 213 MB (237 MB after also opening, 202 MB a few minutes later). Both load Windows shell code
   into the app. To decide: run the dialog and the launches in a short-lived helper process (plan and approval first).
+  **Correction (helper measurement, 4.15):** those step 6 figures had no control run. Opening the summary card alone adds
+  about 20 to 23 MB and the editor alone about 35 MB, so the growth was mostly the card and editor, not opening a file or
+  the dialog (the dialog itself kept about 8 MB). The helper is built.
+  **Editor and card memory (to investigate):** opening the editor once takes the app from about 143 to 180 MB, over
+  budget, and it stays there. Measure without forced accessibility first, then find what stays after they close and what
+  could release it. Plan and approval before building.
   **One-off reading to keep an eye on:** the first run after building read 274 MB fresh (CPU 1.2 %); the rerun of the
   same exe read 156 MB. Cause unknown. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
   decide the final budget.

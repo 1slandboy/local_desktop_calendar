@@ -26,6 +26,7 @@ use serde::Serialize;
 use super::Data;
 use super::attach::{Store, name_list, nofollow, valid_stored_name};
 use super::error::{DataError, Result};
+use crate::helper::protocol::{Failure, Outcome, Reply};
 
 /// What the page asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -93,6 +94,9 @@ pub struct Target {
     pub path: PathBuf,
     /// The name the user sees, for messages.
     pub file_name: String,
+    /// What the shell helper is told (it finds the file again from these, never from a path).
+    pub event_id: i64,
+    pub stored_name: String,
     pub hold: Hold,
 }
 
@@ -158,19 +162,41 @@ pub fn locate(data: &Data, store: &Store, id: i64, kind: Kind) -> Result<Target>
         Ok((path, hold)) => Ok(Target {
             path,
             file_name,
+            event_id,
+            stored_name,
             hold,
         }),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Err(missing_error(&file_name)),
-        Err(e) if is_busy(&e) => Err(busy_file_error(&file_name)),
-        // A link, a folder or anything in the wrong place.
-        Err(_) => Err(not_plain_error(&file_name)),
+        Err(e) => Err(match problem(&e) {
+            Problem::Missing => missing_error(&file_name),
+            Problem::Busy => busy_file_error(&file_name),
+            Problem::NotPlain => not_plain_error(&file_name),
+        }),
+    }
+}
+
+/// Why `checked_location` refused a file, the one rule for the app and the shell helper.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Problem {
+    Missing,
+    Busy,
+    /// A link, a folder or anything in the wrong place.
+    NotPlain,
+}
+
+pub(crate) fn problem(e: &io::Error) -> Problem {
+    if e.kind() == io::ErrorKind::NotFound {
+        Problem::Missing
+    } else if is_busy(e) {
+        Problem::Busy
+    } else {
+        Problem::NotPlain
     }
 }
 
 /// The real location of `attachments\<event_id>\<stored_name>`, checked on handles (see the module comment), and
 /// those handles: the folders with `Dir::open_to_check`, the file with `pinned_file_in` (both pinned unless another
 /// program's handle refuses it).
-fn checked_location(
+pub(crate) fn checked_location(
     store: &Store,
     event_id: i64,
     stored_name: &str,
@@ -243,6 +269,36 @@ pub const MAX_LAUNCHES: usize = 4;
 
 pub fn busy_error() -> DataError {
     DataError::invalid("Windows is still opening the previous files. Try again in a moment.")
+}
+
+/// The page's answer when the shell helper (BUILD_V1.md 4.15) ran an open or show request for `file_name`. A
+/// problem of the helper itself (it did not start, stopped or answered nonsense) is an error too: nothing is hidden
+/// and nothing falls back to opening the file inside the app.
+pub fn helper_result(kind: Kind, outcome: &Outcome, file_name: &str) -> Result<()> {
+    let could_not = || {
+        DataError::internal(if kind == Kind::Open {
+            "The file could not be opened: the part of the app that opens files did not work. Try again."
+        } else {
+            "The file could not be shown: the part of the app that opens folders did not work. Try again."
+        })
+    };
+    match outcome {
+        Outcome::Reply(Reply::Done {}) => Ok(()),
+        Outcome::Reply(Reply::Failed { failure }) => match *failure {
+            Failure::Missing => Err(missing_error(file_name)),
+            Failure::NotPlain => Err(not_plain_error(file_name)),
+            Failure::Busy => Err(busy_file_error(file_name)),
+            Failure::NotOpenable => Err(not_openable_error(file_name)),
+            Failure::Launch { code } => launch_error(kind, code, file_name).map_or(Ok(()), Err),
+            Failure::BadRequest | Failure::Owner | Failure::Dialog { .. } | Failure::DataFolder => {
+                Err(could_not())
+            }
+        },
+        Outcome::Reply(Reply::Picked { .. })
+        | Outcome::NotStarted { .. }
+        | Outcome::Stopped { .. }
+        | Outcome::Garbled => Err(could_not()),
+    }
 }
 
 /// Test builds only: what was asked for, instead of launching anything.

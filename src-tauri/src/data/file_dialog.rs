@@ -1,10 +1,10 @@
 //! The Windows file-open dialog for "Attach files" (BUILD_V1.md 4.14): `IFileOpenDialog`, several files at once,
-//! owned by the widget window. The page never sees a path; the caller turns the paths into tokens.
+//! owned by the widget window. The page never sees a path; the app turns the paths into tokens.
 //!
-//! Threading (BUILD_V1.md 4.13): the dialog runs on its own short-lived thread with its own COM apartment, never on
-//! the main thread, and the main thread never waits for it. While it is open Windows disables the owner (the widget),
-//! as for any modal dialog; that is a message the dialog thread sends to the main thread, which always answers. No
-//! lock is held while the dialog is open (only one dialog at a time is enforced with an atomic flag).
+//! It runs only in the shell helper process (BUILD_V1.md 4.15, `helper::serve`), on the helper's main thread with its
+//! own COM apartment; the shell code it loads goes away when the helper exits. While it is open Windows disables the
+//! owner (the widget, a window of the app), as for any modal dialog; that is a message sent to the app's main thread,
+//! which always answers. The app never waits for the dialog on its main thread and holds no lock meanwhile.
 
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -30,21 +30,21 @@ impl Drop for Apartment {
     }
 }
 
-/// Shows the dialog and returns the chosen file paths (empty when cancelled). Blocks until it closes: call it on a
-/// thread of its own. `owner` is the widget's window handle as a number (0: no owner).
-pub fn choose_files(owner: isize) -> Result<Vec<PathBuf>, String> {
+/// Shows the dialog and returns the chosen file paths (empty when cancelled), or the failure's HRESULT. Blocks until
+/// it closes. `owner` is the widget's window handle as a number (0: no owner).
+pub fn choose_files(owner: isize) -> Result<Vec<PathBuf>, i32> {
     // SAFETY: COM is initialised for this thread only and uninitialised by `Apartment` when this function returns.
     let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
     if init.is_err() {
-        return Err(format!("COM could not start ({:#x})", init.0));
+        return Err(init.0);
     }
     let _apartment = Apartment;
     // Every COM object below is dropped before `_apartment`.
     show(owner)
 }
 
-fn show(owner: isize) -> Result<Vec<PathBuf>, String> {
-    let text = |e: windows::core::Error| format!("{:#x}", e.code().0);
+fn show(owner: isize) -> Result<Vec<PathBuf>, i32> {
+    let text = |e: windows::core::Error| e.code().0;
     // SAFETY: plain COM calls on an object created on this thread; the strings returned by the shell are freed with
     // CoTaskMemFree as documented.
     unsafe {
