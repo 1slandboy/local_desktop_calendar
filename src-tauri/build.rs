@@ -23,7 +23,7 @@ const COMMANDS: &[&str] = &[
     "get_settings",
     "set_settings",
 ];
-/// Test builds add the visibility command, the attach-without-dialog command and the recorded open requests (permission in the test build's own capability).
+/// Test builds add the visibility command, the memory-target read-back, the attach-without-dialog command and the recorded open requests (permission in the test build's own capability).
 const TEST_COMMANDS: &[&str] = &[
     "shell_state",
     "collapse",
@@ -31,6 +31,7 @@ const TEST_COMMANDS: &[&str] = &[
     "set_theme",
     "transition_ready",
     "test_set_visibility",
+    "test_memory_level",
     "test_pick_attachments",
     "test_opened",
     "data_status",
@@ -134,6 +135,7 @@ fn main() {
         // tauri-build keeps old generated permission files, and a release build would read this one.
         for name in [
             "test_set_visibility",
+            "test_memory_level",
             "test_pick_attachments",
             "test_opened",
             "test_window_alpha",

@@ -546,6 +546,25 @@ Counting all child processes (the earlier method) gives the same figures except 
   started, that process could keep the helper's output pipe open; the slot would then stay taken until restart, also
   after the 5-minute deadline. After 4 such cases, opening files would report busy.
 
+### 4.16 Memory in the pill and the tray (decided after step 6)
+
+WebView2's **memory usage target** is set to LOW while the shell is the pill or hidden, and back to NORMAL before the
+widget is shown again. It is applied after the shell has settled in the pill or hidden (so the fades are not affected)
+and before the window comes back. A failed call is logged and never breaks a transition.
+
+- **Measured** (experiment build, real mouse clicks, app plus WebView2, MB, median of 5, 3 minutes after; each case
+  started after opening and closing the editor): pill without it 158.0, with it **24.9**; tray 162.0 against **31.7**.
+  After reopening and using the editor once more: pill 190.9 against 124.5, tray 189.1 against 119.2. Opening the
+  editor stayed at 33 to 37 ms and the card at 50 ms; reopening from the pill took about 30 ms longer (758 against 788
+  ms, measured until fully drawn, fade included).
+- **What it does and does not do:** it trims the memory out of RAM (the figure the budget counts); **committed memory
+  does not fall** (about 219 to 247 MB either way), so it frees RAM for other programs but does not give the memory
+  back. Pages that are used again come back.
+- **Hand check by the user:** no flicker when collapsing, reopening or hiding, the glass unchanged, reopening feels the
+  same, also after about an hour in the pill.
+- **Not tested:** reopening after hours in the pill on a slow disk. Not done on the visible widget (see the pre-release
+  memory item, option B).
+
 ---
 
 ## 5. Problems we already hit (do not repeat them)
@@ -705,9 +724,25 @@ Required checks before release:
   **Correction (helper measurement, 4.15):** those step 6 figures had no control run. Opening the summary card alone adds
   about 20 to 23 MB and the editor alone about 35 MB, so the growth was mostly the card and editor, not opening a file or
   the dialog (the dialog itself kept about 8 MB). The helper is built.
-  **Editor and card memory (to investigate):** opening the editor once takes the app from about 143 to 180 MB, over
-  budget, and it stays there. Measure without forced accessibility first, then find what stays after they close and what
-  could release it. Plan and approval before building.
+  **Editor and card memory (investigated; see 4.16):** opening the editor once takes the app from about 142 to 186 MB
+  (real mouse clicks, no accessibility; the card to about 160 MB), over budget, and it stays there. Findings:
+  - It is **not a leak**: opening the editor 1, 10 and 50 times levels off (two runs: 187 / 205 / 176 and 189 / 212 /
+    216 MB); waiting 5 minutes does not bring it down. The level it settles at varies by up to about 28 MB.
+  - It is in **WebView2's graphics process** (about 42 MB for the editor, 17 MB for the card; the page process and the
+    browser process do not grow), and the cost is in the **panels' drawing layers**: Chromium's own tracing shows the
+    drawing images and resources given back after closing and only about 6.5 MB of heap staying, so most of what stays is
+    probably held below Chromium (the graphics driver; a guess).
+  - **Style changes cannot fix it.** Removing one effect at a time (editor, MB added, median of 5): none 42.8; no
+    shadow 43.2; no entry animation 35.1; no dimmed backdrop 48.0; panel not scrollable 31.1; form contents hidden 33.4;
+    all four effects removed 24.8. Card: none 14.4; no shadow 5.5; no animation 16.3. Even with everything removed the
+    editor adds about 25 MB to an idle widget that already reads about 142 MB.
+  - WebView2's low-memory target does release it from RAM (not from committed memory): see 4.16, built for the pill and
+    hidden.
+  - **Next idea to test, option B:** the same low-memory target on the **idle visible widget**: set it a few seconds
+    after the last input and back to normal at the next pointer or key input. Not tried on a visible widget: it needs
+    its own measurement and a hand check (flicker, glass, how the first click feels after idle). Expected from the
+    measurements: about 30 MB idle, then 110 to 125 MB after using the app again; the widget in use still reads about
+    190 MB.
   **One-off reading to keep an eye on:** the first run after building read 274 MB fresh (CPU 1.2 %); the rerun of the
   same exe read 156 MB. Cause unknown. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
   decide the final budget.

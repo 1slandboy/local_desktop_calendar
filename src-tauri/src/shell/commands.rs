@@ -42,3 +42,52 @@ pub fn test_set_visibility(app: AppHandle, visible: bool) {
         controller::trigger(&app, Trigger::TrayLeftClick);
     }
 }
+
+/// Test builds only: WebView2's memory usage target as it reports it now, and the changes the core made.
+#[cfg(feature = "test-hooks")]
+#[derive(serde::Serialize)]
+pub struct MemoryLevelReport {
+    /// "low" or "normal", or `None` when it could not be read (then `error` says why).
+    pub level: Option<super::memory::Level>,
+    pub error: Option<String>,
+    pub changes: Vec<super::memory::Change>,
+}
+
+/// Test builds only. Async, so it runs off the main thread: the read-back is posted there and waited for here.
+#[cfg(feature = "test-hooks")]
+#[tauri::command]
+pub async fn test_memory_level(app: AppHandle) -> MemoryLevelReport {
+    use tauri::Manager;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    let posted = app.run_on_main_thread(move || {
+        let tx2 = tx.clone();
+        if !super::memory::read_back(&handle, move |r| {
+            let _ = tx2.send(r);
+        }) {
+            let _ = tx.send(Err("no window".into()));
+        }
+    });
+    let result = match posted {
+        Ok(()) => tauri::async_runtime::spawn_blocking(move || {
+            rx.recv_timeout(std::time::Duration::from_secs(2))
+                .unwrap_or_else(|_| Err("no answer".into()))
+        })
+        .await
+        .unwrap_or_else(|_| Err("no answer".into())),
+        Err(_) => Err("main thread unavailable".into()),
+    };
+    let changes = app.state::<controller::Shell>().memory().changes();
+    match result {
+        Ok(level) => MemoryLevelReport {
+            level: Some(level),
+            error: None,
+            changes,
+        },
+        Err(e) => MemoryLevelReport {
+            level: None,
+            error: Some(e),
+            changes,
+        },
+    }
+}

@@ -33,6 +33,9 @@ const MARKERS = [
   'DGC_TEST_',
   'test_set_visibility',
   'allow-test-set-visibility',
+  // `test_memory_level` reads back WebView2's memory usage target and the changes the core made.
+  'test_memory_level',
+  'allow-test-memory-level',
   'test_pick_attachments',
   'allow-test-pick-attachments',
   // `test_opened` lists open/show requests that test builds record instead of launching anything.
@@ -74,7 +77,12 @@ if (expectHooks && !found.length)
 if (!expectHooks) {
   // The release capability must never grant a test-only command (the static scan covers the compiled ACL).
   const caps = readFileSync('src-tauri/capabilities/default.json', 'utf8');
-  for (const p of ['allow-test-set-visibility', 'allow-test-pick-attachments', 'allow-test-opened'])
+  for (const p of [
+    'allow-test-set-visibility',
+    'allow-test-memory-level',
+    'allow-test-pick-attachments',
+    'allow-test-opened',
+  ])
     if (caps.includes(p)) problems.push(`capabilities/default.json grants ${p}`);
   const wf = '.github/workflows';
   if (existsSync(wf)) {

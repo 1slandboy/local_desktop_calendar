@@ -101,6 +101,7 @@ fn run_app() {
         shell::commands::set_theme,
         shell::commands::transition_ready,
         shell::commands::test_set_visibility,
+        shell::commands::test_memory_level,
         data::commands::test_pick_attachments,
         data::commands::test_opened,
         data::commands::data_status,
@@ -171,6 +172,8 @@ fn run_app() {
             } else {
                 controller::trigger(&handle, Trigger::Startup { activate: true });
             }
+            // WebView2's memory target for the state the start ends in (BUILD_V1.md 4.16), once the page has loaded.
+            controller::settle_memory_later(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| match event {

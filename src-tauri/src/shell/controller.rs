@@ -28,6 +28,7 @@ use super::geometry::{
     self, MonitorInfo, PILL_SIZE, Rect, WIDGET_MAX, WIDGET_MIN, monitor_index_for, restore_pill,
     restore_widget, to_saved,
 };
+use super::memory::{self, Memory, Moment};
 use super::settings::{self, WindowSettings};
 use super::state::{Machine, Outcome, ShellState, Trigger, Visible, enqueue};
 use super::transition;
@@ -44,6 +45,8 @@ const WAKE_UP_SETTLE: Duration = Duration::from_millis(300);
 const SETTLE_DELAY: Duration = Duration::from_millis(400);
 /// No transition takes this long; one that does is ended, so that a fault can never leave the window stuck.
 const TRANSITION_LIMIT: Duration = Duration::from_secs(3);
+/// After a start, how long before the memory target is set for the state the start ended in (the page loads first).
+const MEMORY_START_SETTLE: Duration = Duration::from_secs(3);
 
 /// What the page needs to draw itself.
 #[derive(Clone, Debug, Serialize)]
@@ -97,6 +100,8 @@ pub struct Shell {
     ack: (Mutex<u64>, Condvar),
     /// The last opacity set (test builds log it next to the size change).
     alpha: AtomicU8,
+    /// WebView2's memory usage target (see `memory.rs`).
+    memory: Memory,
 }
 
 /// Test builds only: append a line to the file named by `DGC_TEST_LOG`.
@@ -157,7 +162,12 @@ impl Shell {
             transition_started: Mutex::new(Instant::now()),
             hwnd: AtomicIsize::new(0),
             alpha: AtomicU8::new(255),
+            memory: Memory::default(),
         }
+    }
+
+    pub const fn memory(&self) -> &Memory {
+        &self.memory
     }
 
     pub fn is_quitting(&self) -> bool {
@@ -412,6 +422,8 @@ pub fn trigger(app: &AppHandle, trigger: Trigger) {
             .expect_focus
             .store(outcome.activate, Ordering::Relaxed);
     }
+    // Going to the widget: NORMAL now, before any fade, so the page is ready as the window appears.
+    memory::apply(app, shell(app).memory(), Moment::Requested, outcome.state);
     #[cfg(feature = "test-hooks")]
     trace(&format!(
         "rust: arrange start {before:?} -> {:?}",
@@ -456,6 +468,32 @@ pub fn trigger(app: &AppHandle, trigger: Trigger) {
     #[cfg(feature = "test-hooks")]
     trace("rust: emit shell-changed");
     emit_changed(app);
+    // Nothing to fade: settled at once. A start waits for its page instead (`settle_memory_later`).
+    if !matches!(trigger, Trigger::Startup { .. }) {
+        settle_memory(app);
+    }
+}
+
+/// Sets the memory target for the state the shell has settled in, unless a transition is still running (its end
+/// does it). Main thread only.
+fn settle_memory(app: &AppHandle) {
+    let shell = shell(app);
+    if shell.transition_active.load(Ordering::Relaxed) {
+        return;
+    }
+    let state = shell.lock().machine.state();
+    memory::apply(app, shell.memory(), Moment::Settled, state);
+}
+
+/// After a start (by hand, or a login start that waits hidden), sets the memory target once the page has had time to
+/// load. The worker only sleeps; the call is posted to the main thread.
+pub fn settle_memory_later(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(MEMORY_START_SETTLE);
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || settle_memory(&handle));
+    });
 }
 
 // ---- the crossfades: pill <-> widget, hiding and showing (see transition.rs) ------------------------------------
@@ -682,6 +720,9 @@ fn end_transition(app: &AppHandle, id: u64) {
             let Some(next) = next else { break };
             trigger(&handle, next);
         }
+        // Settled (after the fade out and the window change, and after whatever was queued): LOW for the pill and
+        // hidden. A queued request that started another transition leaves it to that one's end.
+        settle_memory(&handle);
     });
 }
 

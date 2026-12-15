@@ -8,10 +8,11 @@
         "default",
         {
           "identifier": "test-hooks",
-          "description": "Test builds only: the test visibility command, attaching files without the dialog and the recorded open requests.",
+          "description": "Test builds only: the test visibility command, the memory-target read-back, attaching files without the dialog and the recorded open requests.",
           "windows": ["widget"],
           "permissions": [
             "allow-test-set-visibility",
+            "allow-test-memory-level",
             "allow-test-pick-attachments",
             "allow-test-opened"
           ]

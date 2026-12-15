@@ -20,6 +20,8 @@ $gdi = 0; $user = 0; if ($root) { $gdi = [G]::GetGuiResources($root.Handle, 0); 
 
 # The app alone: the root (unless it is itself a helper) and the msedgewebview2.exe processes below it.
 $appBytes = 0.0
+$appCommit = 0.0
+$types = [ordered]@{}
 $others = @()
 foreach ($p in $pids) {
   $info = $procs | Where-Object { [int]$_.ProcessId -eq $p } | Select-Object -First 1
@@ -27,7 +29,12 @@ foreach ($p in $pids) {
   if (-not $info -or -not $row) { continue }
   $isHelper = ($info.CommandLine -match '(^|\s)--shell-helper(\s|$)')
   $isApp = ($p -eq $RootPid -and -not $isHelper) -or ($p -ne $RootPid -and $info.Name -ieq 'msedgewebview2.exe')
-  if ($isApp) { $appBytes += [double]$row.WorkingSetPrivate }
+  if ($isApp) {
+    $appBytes += [double]$row.WorkingSetPrivate
+    $appCommit += [double]$row.PrivateBytes
+    $type = if ($p -eq $RootPid) { 'app' } elseif ($info.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }
+    $types[$type] = [math]::Round([double]$types[$type] + [double]$row.WorkingSetPrivate / 1MB, 1)
+  }
   else {
     $name = if ($isHelper) { "$($info.Name) (shell helper)" } else { [string]$info.Name }
     $others += [pscustomobject]@{ name = $name; MB = [math]::Round([double]$row.WorkingSetPrivate / 1MB, 1) }
@@ -42,5 +49,7 @@ foreach ($p in $pids) {
   gdi = [int]$gdi
   user = [int]$user
   appMB = [math]::Round($appBytes / 1MB, 1)
+  appCommitMB = [math]::Round($appCommit / 1MB, 1)
   others = $others
+  types = $types
 } | ConvertTo-Json -Compress -Depth 4

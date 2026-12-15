@@ -1,6 +1,7 @@
 //! The widget shell: window state machine, placement, settings, tray, autostart and single instance.
 
 pub mod geometry;
+pub mod memory;
 pub mod settings;
 pub mod state;
 pub mod transition;
