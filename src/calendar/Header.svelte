@@ -6,7 +6,20 @@
   import SegmentedControl from '../lib/ui/SegmentedControl.svelte';
   import { dragWindow } from '../shell/drag';
   import { fitTitle, onResize } from './actions';
-  import { calendar, comingLater, goToday, setView, step } from './state.svelte';
+  import { summary } from '../lib/card/state.svelte';
+  import { editor } from '../lib/editor/state.svelte';
+  import CalendarsPopover from './CalendarsPopover.svelte';
+  import ThemePopover from './ThemePopover.svelte';
+  import {
+    calendar,
+    closePopover,
+    closePopoverIfMoved,
+    goToday,
+    setView,
+    step,
+    togglePopover,
+    type Popover,
+  } from './state.svelte';
 
   const segments = [
     { value: 'day', label: 'Day' },
@@ -16,6 +29,33 @@
   /** The same width at which the styles below tighten the controls. */
   let narrow = $state(false);
   const titles = $derived(headerTitles(calendar.view, calendar.selected));
+
+  // The popovers anchor to wrappers around the buttons. Which one is open lives in the calendar state.
+  let themeAnchor = $state<HTMLElement>();
+  let calendarsAnchor = $state<HTMLElement>();
+  const anchors = $derived({ theme: themeAnchor, calendars: calendarsAnchor });
+
+  /** Closes the popover. Focus goes back to its button when it was inside the panel (Esc, Close, Back). */
+  function dismiss(which: Popover) {
+    // An open drop-down menu inside the panel takes the first Esc or click; the panel stays.
+    if (document.querySelector('[data-layer="floating"] [role="listbox"]')) return;
+    if (calendar.popover !== which) return;
+    const inside = document.activeElement;
+    const panel = document.querySelector(`[data-layer="floating"] [role="dialog"]`);
+    const focused = !inside || inside === document.body || !!panel?.contains(inside);
+    closePopover();
+    if (focused) anchors[which]?.querySelector('button')?.focus({ preventScroll: true });
+  }
+
+  // A view or date change, and opening the event card or the editor, close the popover.
+  $effect(() => {
+    void calendar.view;
+    void calendar.selected;
+    closePopoverIfMoved();
+  });
+  $effect(() => {
+    if ((summary.card || editor.draft) && calendar.popover) closePopover();
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -44,13 +84,38 @@
     value={calendar.view}
     onchange={(v) => setView(v as View)}
   />
-  <IconButton label="Theme" onclick={comingLater}>
-    <Icon name="palette" size={16} stroke={2} />
-  </IconButton>
-  <IconButton label="Calendars" onclick={comingLater}>
-    <Icon name="calendar" size={16} stroke={2.2} />
-  </IconButton>
+  <span class="anchor" bind:this={themeAnchor}>
+    <IconButton
+      label="Theme"
+      aria-haspopup="dialog"
+      aria-expanded={calendar.popover === 'theme'}
+      onclick={() => togglePopover('theme')}
+    >
+      <Icon name="palette" size={16} stroke={2} />
+    </IconButton>
+  </span>
+  <span class="anchor" bind:this={calendarsAnchor}>
+    <IconButton
+      label="Calendars"
+      aria-haspopup="dialog"
+      aria-expanded={calendar.popover === 'calendars'}
+      onclick={() => togglePopover('calendars')}
+    >
+      <Icon name="calendar" size={16} stroke={2.2} />
+    </IconButton>
+  </span>
 </header>
+
+<ThemePopover
+  anchor={themeAnchor}
+  open={calendar.popover === 'theme'}
+  onclose={() => dismiss('theme')}
+/>
+<CalendarsPopover
+  anchor={calendarsAnchor}
+  open={calendar.popover === 'calendars'}
+  onclose={() => dismiss('calendars')}
+/>
 
 <style>
   .head {
@@ -58,6 +123,10 @@
     align-items: center;
     gap: 12px;
     cursor: grab;
+  }
+  .anchor {
+    flex: none;
+    display: inline-flex;
   }
   .titles {
     flex: 1;
@@ -71,7 +140,10 @@
     text-overflow: ellipsis;
   }
   .title {
-    margin: 2px 0 0;
+    /* The padding gives the font's full line room (the Japanese serif is taller than the 32 px line, so the foot of a
+       g or y was cut by overflow: hidden); the negative margins cancel it, so nothing moves. */
+    margin: -2px 0 -6px;
+    padding: 4px 0 6px;
     font-size: 26px;
     font-weight: 700;
     line-height: 32px;

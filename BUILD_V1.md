@@ -352,6 +352,22 @@ green dot "Saved on this PC". The bell opens that calendar's **Default notificat
 (back arrow, colour dot, name, explanation line, rows like the editor's, "+ Add notification",
 "Send a test"). Defaults apply to new events only.
 
+Decided at step 7:
+
+- **Popovers are solid panels** (`--panel-solid`, no backdrop blur): the Calendars popover, its default-notifications
+  view and the theme picker. The theme picker is 300 px wide, as in the mockup. One popover is open at a time; Esc, a
+  click outside (which still does what was clicked), a view or date change, and opening the card or editor close it. An
+  open popover survives collapsing to the pill.
+- **The default-notifications view reuses the editor's notification rows** (`ReminderRows`). Changes are saved as they
+  are made (debounced) and the core's stored answer is shown. Defaults apply to new events only.
+- **"Send a test" is drawn disabled** ("Available with notifications", step 9) and is enabled in step 9.
+- **No accent control.** The theme picker has the four theme cards only, as in the mockup. The accent stays `#0b6fe8`
+  (vermilion in the Japanese theme).
+- **Hidden calendars and New event:** the default calendar for a new event is Personal; if it is hidden, the first
+  visible calendar is used. If every calendar is hidden, Personal is kept. After saving an event whose calendar is
+  hidden (including one picked by hand), a short message says it went to a hidden calendar.
+- **Low-memory target on the idle visible widget (4.16 option B)** stays deferred to the pre-release memory decision.
+
 ### 4.9 Notifications
 
 - The Rust core schedules every reminder (all events, repeats and multiple reminders per event)
@@ -629,7 +645,19 @@ Carried over from earlier steps (part of "Done when" for that step):
     Later measured with control runs (4.15): most of that was the editor itself; the dialog kept about 8 MB.
   - [x] Before saving a series whose start or repeat rule changed, warn that its deleted occurrences come back
     (`deletedOccurrences` from `get_event`, 4.14).
+- **Step 7:**
+  - [x] Measure RAM of the Calendars popover, its default-notifications view and the theme picker (release exe, real
+    clicks, 5 runs each, 3 min after) and report the idle RAM of the release exe.
+    Result (release profile, `.test.dev` identifier, real mouse clicks, app plus WebView2, MB, median (worst) of 4
+    successful runs each; one run of each action was refused because another window covered the click point, nothing
+    was clicked wrongly; `scripts/devtools/memory-step7.ps1`). Open, wait, close, read 3 min later:
+    idle control 142.1 (184.2; one fresh start read 189, the known one-off); **Calendars popover +17.3 (27.4)**;
+    **theme picker +12.8 (26.0)**; **defaults view, opened and left again, +25.1 (42.1)**. The growth is in WebView2's
+    graphics process, as for the editor and card (4.16). Solid panels without blur did not remove it. A widget used this
+    way reads about 160 to 175 MB, over the 150 MB budget, until the low-memory target is applied to the idle visible
+    widget (4.16 option B, deferred to the pre-release memory decision).
 - **Step 9:**
+  - [ ] Enable "Send a test" in the default-notifications view (drawn disabled at step 7).
   - [ ] "Today" stays stale after sleep past midnight until the window gets the focus (the page only has a timer and
     focus / visibility events; not yet tested on a real sleep). Refresh the date and greeting from the core's wake-from-sleep
     and clock-change handling.
@@ -743,6 +771,12 @@ Required checks before release:
     its own measurement and a hand check (flicker, glass, how the first click feels after idle). Expected from the
     measurements: about 30 MB idle, then 110 to 125 MB after using the app again; the widget in use still reads about
     190 MB.
+  **Step 7 (popovers):** the Calendars popover, the theme picker and the default-notifications view each add about 13 to
+  25 MB (medians; worst runs 26 to 42 MB) 3 minutes after they were opened and closed, again in WebView2's graphics
+  process; solid panels without blur did not prevent it. Option B is the likely fix for all panels (editor, card and
+  popovers), so it should be tested on the visible widget before release.
+  **One fresh start read 189 MB** (an idle control run of the step 7 measurement, against 142 to 146 MB for the other
+  idle starts), like the 274 MB one-off below; it settled at 184 MB and was not repeated.
   **One-off reading to keep an eye on:** the first run after building read 274 MB fresh (CPU 1.2 %); the rerun of the
   same exe read 156 MB. Cause unknown. Before release, check whether it levels off, try WebView2's low-memory target for the pill and hidden, and
   decide the final budget.

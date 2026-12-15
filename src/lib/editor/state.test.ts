@@ -231,3 +231,67 @@ describe('attaching', () => {
     expect(editor.draft?.skipped.map((s) => s.name)).toEqual(['f20', 'f21']);
   });
 });
+
+describe('saving into a hidden calendar (step 7)', () => {
+  // The mock keeps its data for the whole file: show everything again afterwards.
+  afterEach(async () => {
+    for (const c of await api.listCalendars()) await api.setCalendarHidden(c.id, false);
+  });
+
+  const hideAll = async (except: string[] = []) => {
+    for (const c of await api.listCalendars())
+      await api.setCalendarHidden(c.id, !except.includes(c.name));
+  };
+
+  it('a visible calendar gets the plain message', async () => {
+    await openNew('2026-11-30');
+    await save();
+    expect(toast()).toBe('Added “(No title)”');
+    expect(toasts.items.at(-1)?.tone).toBe('success');
+  });
+
+  it('Personal hidden: the event goes to the first visible calendar, with the plain message', async () => {
+    const list = await api.listCalendars();
+    const personal = list.find((c) => c.name === 'Personal')!;
+    await api.setCalendarHidden(personal.id, true);
+    await openNew('2026-11-30');
+    expect(editor.draft?.form.calendarId).toBe(
+      list.find((c) => !c.hidden && c.id !== personal.id)!.id,
+    );
+    await save();
+    expect(toast()).toBe('Added “(No title)”');
+  });
+
+  it('every calendar hidden: stays in Personal and says it went to a hidden calendar', async () => {
+    await hideAll();
+    const personal = (await api.listCalendars()).find((c) => c.name === 'Personal')!;
+    await openNew('2026-11-30');
+    expect(editor.draft?.form.calendarId).toBe(personal.id);
+    title('Lunch');
+    await save();
+    expect(toast()).toBe('Added “Lunch” to a hidden calendar');
+    expect(toasts.items.at(-1)?.tone).toBe('info');
+  });
+
+  it('a hidden calendar picked by hand says so too', async () => {
+    const family = (await api.listCalendars()).find((c) => c.name === 'Family')!;
+    await api.setCalendarHidden(family.id, true);
+    await openNew('2026-11-30');
+    change((f) => ({ ...f, calendarId: family.id }));
+    title('Picnic');
+    await save();
+    expect(toast()).toBe('Added “Picnic” to a hidden calendar');
+  });
+
+  it('saving a stored event into a hidden calendar says Saved ... to a hidden calendar', async () => {
+    const occurrence = await series();
+    await openEvent(occurrence);
+    const work = (await api.listCalendars()).find((c) => c.id === 1)!;
+    await api.setCalendarHidden(work.id, true);
+    // The editor was opened before: its own copy still says visible, so reopen.
+    closeEditor();
+    await openEvent(occurrence);
+    await save();
+    expect(toast()).toBe('Saved “Stand-up” to a hidden calendar');
+  });
+});

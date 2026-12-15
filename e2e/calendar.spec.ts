@@ -841,16 +841,17 @@ test.describe('events in the views', () => {
 });
 
 test.describe('later steps', () => {
-  async function comesLater(page: Page, click: () => Promise<void>) {
-    await click();
-    await expect(toast(page)).toHaveCount(1);
-    await expect(toast(page)).toHaveText('Coming in a later step');
-  }
-
-  test('Theme and Calendars', async ({ page }) => {
+  // Step 7 replaced "Coming in a later step" for these two buttons: each now opens its popover (popovers.spec.ts
+  // tests them in depth). The old toast must not come back.
+  test('Theme and Calendars open their popovers', async ({ page }) => {
     await open(page);
-    for (const name of ['Theme', 'Calendars'])
-      await comesLater(page, () => page.getByRole('button', { name, exact: true }).click());
+    for (const name of ['Theme', 'Calendars']) {
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible();
+      await expect(toast(page)).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name, exact: true })).toHaveCount(0);
+    }
   });
 });
 

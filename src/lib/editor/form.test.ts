@@ -5,6 +5,7 @@ import {
   defaultCalendar,
   formFromEvent,
   newForm,
+  reminderRows,
   setCalendar,
   setEndMode,
   setPreset,
@@ -14,6 +15,7 @@ import {
   snapshot,
   toggleWeekday,
   toInput,
+  toReminders,
   toRepeat,
   yourTimeLine,
   zoneOptions,
@@ -259,5 +261,80 @@ describe('time zones', () => {
     expect(yourTimeLine('2026-11-30T23:00', '2026-12-01T01:00')).toBe(
       'In your time: Mon, Nov 30 11:00 PM – Tue, Dec 1 1:00 AM',
     );
+  });
+});
+
+describe('the calendar a new event starts in (step 7)', () => {
+  const family: Calendar = { ...work, id: 3, name: 'Family' };
+  const hide = (c: Calendar): Calendar => ({ ...c, hidden: true });
+
+  it('is Personal while it is visible', () => {
+    expect(defaultCalendar([work, personal, family])).toBe(personal);
+    expect(defaultCalendar([work, hide(family), personal])).toBe(personal);
+  });
+
+  it('is the first visible calendar when Personal is hidden', () => {
+    const list = [hide(work), hide(personal), family];
+    expect(defaultCalendar(list)).toBe(family);
+    expect(defaultCalendar([work, hide(personal), family])).toBe(work);
+  });
+
+  it('keeps Personal when every calendar is hidden', () => {
+    const list = [hide(work), hide(personal), hide(family)];
+    expect(defaultCalendar(list)).toBe(list[1]);
+  });
+
+  it('is the first calendar, or the first visible one, when there is no Personal', () => {
+    expect(defaultCalendar([work, family])).toBe(work);
+    expect(defaultCalendar([hide(work), family])).toBe(family);
+    // All hidden and no Personal: still the first one.
+    expect(defaultCalendar([hide(work), hide(family)])).toEqual(hide(work));
+  });
+
+  it('is nothing when there are no calendars', () => {
+    expect(defaultCalendar([])).toBeUndefined();
+  });
+
+  it('a new form starts with the notifications of that calendar', () => {
+    const hiddenPersonal = hide(personal);
+    const chosen = defaultCalendar([hiddenPersonal, work])!;
+    expect(newForm('2026-11-30', 'UTC', chosen).reminders).toEqual([{ amount: '1', unit: 'days' }]);
+  });
+});
+
+describe('default notifications as rows (step 7)', () => {
+  it('round trips stored notifications', () => {
+    const list = [
+      { amount: 10, unit: 'minutes' },
+      { amount: 0, unit: 'hours' },
+      { amount: 999, unit: 'weeks' },
+      { amount: 1, unit: 'days' },
+    ] as const;
+    expect(reminderRows(list)).toEqual([
+      { amount: '10', unit: 'minutes' },
+      { amount: '0', unit: 'hours' },
+      { amount: '999', unit: 'weeks' },
+      { amount: '1', unit: 'days' },
+    ]);
+    expect(toReminders(reminderRows(list))).toEqual(list);
+    expect(toReminders([])).toEqual([]);
+  });
+
+  it('turns unreadable, negative and oversized amounts into the limits', () => {
+    expect(
+      toReminders([
+        { amount: '', unit: 'minutes' },
+        { amount: 'abc', unit: 'hours' },
+        { amount: '-5', unit: 'days' },
+        { amount: '1000', unit: 'weeks' },
+        { amount: '7.9', unit: 'minutes' },
+      ]),
+    ).toEqual([
+      { amount: 0, unit: 'minutes' },
+      { amount: 0, unit: 'hours' },
+      { amount: 0, unit: 'days' },
+      { amount: 999, unit: 'weeks' },
+      { amount: 7, unit: 'minutes' },
+    ]);
   });
 });

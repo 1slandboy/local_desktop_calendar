@@ -26,7 +26,7 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <header class="head tasks-head" onpointerdown={dragWindow}>
         <h2>Tasks</h2>
-        <IconButton label="Hide" data-keeps-card onclick={() => api.collapse()}>
+        <IconButton label="Hide" data-keeps-card data-keeps-popover onclick={() => api.collapse()}>
           <Icon name="minus" size={14} />
         </IconButton>
       </header>

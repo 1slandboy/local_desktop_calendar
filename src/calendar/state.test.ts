@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../lib/api';
-import { calendar, quickAdd, resetCalendar, select, startCalendar } from './state.svelte';
+import {
+  calendar,
+  closePopover,
+  closePopoverIfMoved,
+  quickAdd,
+  resetCalendar,
+  select,
+  setCalendarHidden,
+  setView,
+  startCalendar,
+  step,
+  togglePopover,
+} from './state.svelte';
 
 let stop: (() => void) | undefined;
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -65,5 +77,126 @@ describe('calendar state', () => {
     const list = vi.spyOn(api, 'listOccurrences');
     select('2026-11-20');
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('popovers (step 7)', () => {
+  it('start closed', () => {
+    expect([calendar.popover, calendar.defaultsFor]).toEqual([null, null]);
+  });
+
+  it('one at a time: opening the other replaces it', () => {
+    togglePopover('calendars');
+    expect(calendar.popover).toBe('calendars');
+    togglePopover('theme');
+    expect(calendar.popover).toBe('theme');
+    togglePopover('calendars');
+    expect(calendar.popover).toBe('calendars');
+  });
+
+  it('the same button closes it', () => {
+    togglePopover('theme');
+    togglePopover('theme');
+    expect(calendar.popover).toBeNull();
+  });
+
+  it('opening starts at the list, not at a calendar defaults view', () => {
+    togglePopover('calendars');
+    calendar.defaultsFor = 2;
+    togglePopover('theme');
+    expect(calendar.defaultsFor).toBeNull();
+    togglePopover('calendars');
+    expect(calendar.defaultsFor).toBeNull();
+  });
+
+  it('closing also leaves the defaults view', () => {
+    togglePopover('calendars');
+    calendar.defaultsFor = 3;
+    closePopover();
+    expect([calendar.popover, calendar.defaultsFor]).toEqual([null, null]);
+    closePopover();
+    expect(calendar.popover).toBeNull();
+  });
+
+  it('stays open while nothing moved, also when the same day is selected again', () => {
+    togglePopover('calendars');
+    closePopoverIfMoved();
+    select(calendar.selected);
+    closePopoverIfMoved();
+    expect(calendar.popover).toBe('calendars');
+  });
+
+  it('closes when the day changes (also across a month and a year end)', () => {
+    for (const [from, to] of [
+      ['2026-11-30', '2026-12-01'],
+      ['2026-12-31', '2027-01-01'],
+      ['2026-11-30', '2026-11-29'],
+    ]) {
+      calendar.selected = from;
+      togglePopover('theme');
+      select(to);
+      closePopoverIfMoved();
+      expect(calendar.popover).toBeNull();
+    }
+  });
+
+  it('closes when the view changes', () => {
+    togglePopover('calendars');
+    setView('week');
+    closePopoverIfMoved();
+    expect(calendar.popover).toBeNull();
+  });
+
+  it('closes when stepping to the next period', () => {
+    togglePopover('calendars');
+    step(1);
+    closePopoverIfMoved();
+    expect(calendar.popover).toBeNull();
+  });
+
+  it('a popover opened after a change is judged from where it opened', () => {
+    setView('day');
+    select('2026-12-05');
+    togglePopover('theme');
+    closePopoverIfMoved();
+    expect(calendar.popover).toBe('theme');
+  });
+
+  it('is kept in the state, which outlives the widget (collapse to the pill)', () => {
+    togglePopover('calendars');
+    calendar.defaultsFor = 2;
+    // Nothing in the widget's own components is involved: the same object answers after a remount.
+    expect([calendar.popover, calendar.defaultsFor]).toEqual(['calendars', 2]);
+  });
+});
+
+describe('hiding calendars (step 7)', () => {
+  afterEach(async () => {
+    // This hook runs before the file's own, so the spy is removed here first.
+    vi.restoreAllMocks();
+    for (const c of await api.listCalendars()) await api.setCalendarHidden(c.id, false);
+  });
+
+  it('is drawn at once and then stored', async () => {
+    stop = startCalendar();
+    await settle();
+    const id = calendar.calendars[0].id;
+    const pending = setCalendarHidden(id, true);
+    expect(calendar.calendars.find((c) => c.id === id)?.hidden).toBe(true);
+    await pending;
+    expect((await api.listCalendars()).find((c) => c.id === id)?.hidden).toBe(true);
+  });
+
+  it('is undone, with a message, when the core refuses', async () => {
+    stop = startCalendar();
+    await settle();
+    const id = calendar.calendars[0].id;
+    vi.spyOn(api, 'setCalendarHidden').mockRejectedValue({
+      kind: 'database',
+      message: 'Disk full.',
+    });
+    await setCalendarHidden(id, true);
+    await settle();
+    expect(calendar.calendars.find((c) => c.id === id)?.hidden).toBe(false);
   });
 });

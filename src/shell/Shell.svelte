@@ -20,6 +20,7 @@
   /** A hidden window keeps the view it had: the picture it last drew is what would be shown first next time. */
   function apply(next: ShellInfo) {
     info = next.state === 'hidden' && ready ? { ...next, state: info.state } : next;
+    calendar.theme = next.theme;
     ready = true;
   }
 

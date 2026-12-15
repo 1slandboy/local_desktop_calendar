@@ -1,4 +1,5 @@
 /** Time labels (BUILD_V1.md 4.4) and accessible names. */
+import type { Reminder } from '../api';
 import { formatTime } from '../datetime';
 import { isFirst, isLast, minutesOf, type Piece } from './split';
 
@@ -15,3 +16,9 @@ export function timeLabel(p: Piece): string {
 export const titleOf = (p: Piece) => p.occ.title || '(No title)';
 export const plural = (n: number) => `${n} ${n === 1 ? 'event' : 'events'}`;
 export const ariaOf = (p: Piece) => `${titleOf(p)}, ${timeLabel(p)} — details`;
+
+const SHORT = { minutes: 'min', hours: 'h', days: 'd', weeks: 'wk' } as const;
+
+/** A calendar's default notifications in the Calendars popover: `10 min, 1 d`, or `Off` when there are none. */
+export const defaultsText = (list: readonly Reminder[]): string =>
+  list.length ? list.map((r) => `${r.amount} ${SHORT[r.unit]}`).join(', ') : 'Off';

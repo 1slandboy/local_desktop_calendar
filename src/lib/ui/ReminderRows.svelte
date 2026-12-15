@@ -9,9 +9,12 @@
   let {
     rows,
     onchange,
+    compact = false,
   }: {
     rows: ReminderRow[];
     onchange: (rows: ReminderRow[]) => void;
+    /** The narrow popover's sizes (60 / 108 px, as in the mockup); the editor uses the roomy ones. */
+    compact?: boolean;
   } = $props();
 
   const UNITS = ['minutes', 'hours', 'days', 'weeks'].map((u) => ({ value: u, label: u }));
@@ -20,7 +23,7 @@
     onchange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 </script>
 
-<div class="reminders">
+<div class="reminders" class:compact>
   {#each rows as row, i (i)}
     <div class="row">
       <Input
@@ -28,7 +31,7 @@
         min={LIMITS.amount.min}
         max={LIMITS.amount.max}
         label="Notify how many"
-        style="width: 72px; flex: none"
+        style="width: {compact ? 60 : 72}px; flex: none"
         value={row.amount}
         oninput={(e) => edit(i, { amount: e.currentTarget.value })}
         onchange={(e) =>
@@ -36,7 +39,7 @@
       />
       <Dropdown
         label="Notification unit"
-        width={120}
+        width={compact ? 108 : 120}
         options={UNITS}
         value={row.unit}
         onchange={(v) => edit(i, { unit: v as ReminderUnit })}
@@ -73,6 +76,14 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .compact .row {
+    gap: 6px;
+  }
+  .compact .remove {
+    width: 30px;
+    height: 30px;
+    border-radius: 15px;
   }
   .before {
     font-size: 13px;

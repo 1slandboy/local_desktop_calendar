@@ -248,8 +248,11 @@
   .text {
     flex: 1;
     min-width: 0;
-    /* The font's full line, so descenders are not clipped. */
+    /* Room for the font's full line (the Japanese serif is 16 px tall at 11.5 px), so descenders are not clipped;
+       the negative margins cancel the padding, so the chip does not change. */
     line-height: 15px;
+    margin: -1px 0 -2px;
+    padding: 1px 0 2px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

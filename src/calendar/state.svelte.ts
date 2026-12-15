@@ -9,6 +9,7 @@ import {
   type DataStatus,
   type Occurrence,
   type Settings,
+  type Theme,
   type View,
 } from '../lib/api';
 import { parseQuickAdd, quickAddInput, quickAddToast } from '../lib/calendar/quickAdd';
@@ -16,6 +17,9 @@ import { queryRange, shiftSelected } from '../lib/calendar/range';
 import { greeting, msToNextBoundary } from '../lib/calendar/titles';
 import { todayKey } from '../lib/datetime';
 import { dismissToast, showToast, toasts, type ToastTone } from '../lib/ui/toast.svelte';
+
+/** The header's two popovers. */
+export type Popover = 'theme' | 'calendars';
 
 class CalendarState {
   view = $state<View>('month');
@@ -33,6 +37,12 @@ class CalendarState {
   zoneChanges = $state(0);
   calendars = $state.raw<Calendar[]>([]);
   accent = $state<Accent | undefined>(undefined);
+  /** The theme the core reports (set by the Shell). */
+  theme = $state<Theme>('glass');
+  /** The open header popover, if any. Kept here so it survives collapsing to the pill. */
+  popover = $state<Popover | null>(null);
+  /** Inside the Calendars popover: the calendar whose default notifications are shown, or null for the list. */
+  defaultsFor = $state<number | null>(null);
   // Not drawn, so not reactive.
   /** True once the user has switched views: only then do views and rows animate in. */
   motion = false;
@@ -54,7 +64,40 @@ export function notify(message: string, tone: ToastTone = 'success') {
   showToast(message, 3200, tone);
 }
 
-export const comingLater = () => notify('Coming in a later step', 'info');
+/** The view and day a popover was opened on: it closes when either changes. */
+let popoverPlace = '';
+
+const placeNow = () => `${calendar.view}|${calendar.selected}`;
+
+/** Opens one popover (closing the other) or closes it when it is already open. */
+export function togglePopover(which: Popover) {
+  if (calendar.popover === which) return closePopover();
+  calendar.popover = which;
+  calendar.defaultsFor = null;
+  popoverPlace = placeNow();
+}
+
+export function closePopover() {
+  calendar.popover = null;
+  calendar.defaultsFor = null;
+}
+
+/** Closes the open popover when the view or the selected day is no longer the one it opened on. */
+export function closePopoverIfMoved() {
+  if (calendar.popover && popoverPlace !== placeNow()) closePopover();
+}
+
+/** Shows or hides a calendar's events. The change is drawn at once; the core's answer follows. */
+export async function setCalendarHidden(id: number, hidden: boolean) {
+  calendar.calendars = calendar.calendars.map((c) => (c.id === id ? { ...c, hidden } : c));
+  try {
+    await api.setCalendarHidden(id, hidden);
+    void loadRange(true);
+  } catch (e) {
+    void loadCalendars();
+    notify(`Could not change the calendar. ${toDataError(e).message}`, 'error');
+  }
+}
 
 /** True when the database was not opened: nothing can be added. */
 export const closed = () =>

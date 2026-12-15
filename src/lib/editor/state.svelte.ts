@@ -243,7 +243,11 @@ export const save = (confirmed = false) =>
     // All-day events have no time in the system zone: their date is the same everywhere.
     if (id === null || !d.origin.series || d.startMoved)
       select((check.yourStart ?? input.start).slice(0, 10));
-    notify(`${id === null ? 'Added' : 'Saved'} “${input.title}”`);
+    const hidden = d.origin.calendars.find((c) => c.id === d.form.calendarId)?.hidden;
+    notify(
+      `${id === null ? 'Added' : 'Saved'} “${input.title}”${hidden ? ' to a hidden calendar' : ''}`,
+      hidden ? 'info' : 'success',
+    );
   });
 
 export const removeEvent = () =>

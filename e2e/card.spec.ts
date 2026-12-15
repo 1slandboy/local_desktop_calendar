@@ -578,8 +578,8 @@ test.describe('closing', () => {
     await show(page, 'Month');
 
     await outside(page, page.getByRole('button', { name: 'Calendars', exact: true }));
-    // The popover arrives in step 7; until then the button says so.
-    await expect(page.locator('.toast')).toBeVisible();
+    // Step 7: the button opens the Calendars popover (before, it showed a toast).
+    await expect(page.getByRole('dialog', { name: 'Calendars', exact: true })).toBeVisible();
 
     await outside(page, page.getByRole('button', { name: 'Next', exact: true }));
     await expect(heading(page)).toHaveText('December 2026');

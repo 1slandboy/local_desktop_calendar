@@ -89,9 +89,22 @@ export const weekdayOf = (date: string) => fromKey(date).getDay();
 const rows = (list: readonly Reminder[]): ReminderRow[] =>
   list.map((r) => ({ amount: String(r.amount), unit: r.unit }));
 
-/** The calendar new events go to. */
-export const defaultCalendar = (calendars: readonly Calendar[]) =>
-  calendars.find((c) => c.name === 'Personal') ?? calendars[0];
+/** Stored notifications as editable rows (also the calendars' defaults). */
+export const reminderRows = rows;
+
+/** Typed rows as notifications to store: an unreadable amount becomes the minimum, a large one the maximum. */
+export const toReminders = (list: readonly ReminderRow[]): Reminder[] =>
+  list.map((r) => ({ amount: clampInt(r.amount, LIMITS.amount), unit: r.unit }));
+
+/**
+ * The calendar new events go to: Personal, or the first visible one when Personal is hidden. When every calendar is
+ * hidden Personal is kept (the save then says the event went to a hidden calendar).
+ */
+export function defaultCalendar(calendars: readonly Calendar[]): Calendar | undefined {
+  const personal = calendars.find((c) => c.name === 'Personal') ?? calendars[0];
+  if (!personal?.hidden) return personal;
+  return calendars.find((c) => !c.hidden) ?? personal;
+}
 
 export function newForm(day: string, zone: string, calendar: Calendar): Form {
   return {
@@ -284,10 +297,7 @@ export function toInput(form: Form, savedFiles: readonly number[] | null): Event
     tzStart: form.allDay ? null : form.zoneStart,
     tzEnd: form.allDay ? null : form.zoneEnd,
     repeat: toRepeat(form),
-    reminders: form.reminders.map((r) => ({
-      amount: clampInt(r.amount, LIMITS.amount),
-      unit: r.unit,
-    })),
+    reminders: toReminders(form.reminders),
     ...(add.length || copy.length || remove.length
       ? {
           attachments: {

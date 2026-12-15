@@ -67,7 +67,13 @@
     left = x;
     top = Math.max(8, y);
     // Menus never exceed 260 px or the room available; the cap stays put if the options grow.
-    limit = variant === 'menu' ? Math.max(68, Math.floor(Math.min(cap ?? room, room))) : undefined;
+    limit =
+      variant === 'menu'
+        ? Math.max(68, Math.floor(Math.min(cap ?? room, room)))
+        : // A panel (the defaults view with ten rows) never grows past the widget: it scrolls instead.
+          variant === 'panel'
+          ? Math.max(120, Math.floor(room))
+          : undefined;
     ready = true;
   }
 
@@ -78,7 +84,11 @@
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
     observer?.observe(el);
     const inside = (t: EventTarget | null) =>
-      t instanceof Node && (el!.contains(t) || anchor.contains(t));
+      t instanceof Node &&
+      (el!.contains(t) ||
+        anchor.contains(t) ||
+        // Hide collapses the widget with the popover still open (4.8), as it does for the card.
+        (t instanceof Element && !!t.closest('[data-keeps-popover]')));
     const onPointer = (e: PointerEvent) => {
       if (!inside(e.target)) onclose();
     };
@@ -159,11 +169,13 @@
     box-shadow: 0 14px 34px rgba(5, 8, 30, 0.45);
   }
   .panel {
+    overflow-y: auto;
     padding: 14px;
     border-radius: 18px;
-    background: var(--panel);
-    backdrop-filter: blur(40px) saturate(170%);
-    -webkit-backdrop-filter: blur(40px) saturate(170%);
+    /* Solid, like the editor and the card (4.8): no transparency, no blur. */
+    background: var(--panel-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-shadow: 0 20px 50px rgba(5, 8, 30, 0.45);
   }
 </style>
