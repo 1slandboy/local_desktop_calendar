@@ -29,6 +29,7 @@ use super::geometry::{
     restore_widget, to_saved,
 };
 use super::memory::{self, Memory, Moment};
+use super::note_flush;
 use super::settings::{self, WindowSettings};
 use super::state::{Machine, Outcome, ShellState, Trigger, Visible, enqueue};
 use super::transition;
@@ -1001,8 +1002,16 @@ pub fn on_second_launch(app: &AppHandle) {
 
 pub fn quit(app: &AppHandle) {
     app_log::line("tray Quit chosen");
+    // The tray handler runs on the main thread: the same wait as at shutdown, pumping messages (BUILD_V1.md 4.10).
+    note_flush::before_exit(app, note_flush::DEADLINE);
     shell(app).quitting.store(true, Ordering::Relaxed);
     app.exit(0);
+}
+
+/// `WM_QUERYENDSESSION`: the page saves the note before Windows gets its answer. Runs on the window thread, inside the
+/// window procedure, and returns within `timeout` (test builds call it with a shorter one).
+pub fn on_query_end_session(app: &AppHandle, timeout: Duration) -> note_flush::Flush {
+    note_flush::before_exit(app, timeout)
 }
 
 /// A move or resize happened. Once it has settled, keep the window inside the work area and save its place.
@@ -1062,6 +1071,11 @@ pub fn on_hook(app: &AppHandle, hook: Hook) {
         app_log::line("exit: Windows is shutting down or signing out");
         return;
     }
+    if hook == Hook::QueryEndSession {
+        // Synchronously, before the query is answered (not posted: by then Windows may have ended the process).
+        on_query_end_session(app, note_flush::DEADLINE);
+        return;
+    }
     let app = app.clone();
     // Never act inside the window procedure itself.
     let _ = app.clone().run_on_main_thread(move || match hook {
@@ -1074,7 +1088,7 @@ pub fn on_hook(app: &AppHandle, hook: Hook) {
         Hook::DisplayChanged => on_geometry_changed(&app),
         Hook::SettingsChanged | Hook::CompositionChanged => reevaluate_glass(&app),
         Hook::Activated => engage_glass(&app),
-        Hook::SessionEnding => {}
+        Hook::SessionEnding | Hook::QueryEndSession => {}
     });
 }
 

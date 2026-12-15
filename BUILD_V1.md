@@ -389,6 +389,66 @@ Ctrl+U, Ctrl+Shift+X (strike), Ctrl+Shift+L (bullets). Autosave to SQLite 500 ms
 Use a tiny, dependency-light editor (contenteditable with a strict sanitiser that allows only
 `p, b, strong, i, em, u, s, strike, ul, ol, li, br`). Starts empty with a placeholder.
 
+**Design (decided at step 8; step 3 had deferred "note saving and its sanitiser" to here).**
+
+- **Storage:** the one-row `note` table (`html`, `updated_at` in Unix seconds); no migration. Commands `get_note` and
+  `set_note`; `set_note` sanitises, stores and returns the cleaned HTML, so the page can compare. The cleaned HTML is
+  at most 200,000 bytes; a longer note is refused with a message and nothing is stored. Content with no visible text
+  (only empty paragraphs, `<br>`, empty tags, spaces) is stored as `''`, so the placeholder comes back.
+- **Autosave:** 500 ms after typing stops; one save in flight at a time, the latest content wins; an unchanged note is
+  never written. It also saves at once on blur, on Hide (before the pill transition) and on `pagehide`. A failed save
+  keeps the note marked unsaved, shows a toast and retries on the next edit.
+- **Windows shutdown, sign-out and tray Quit:** the core emits `flush-note` (with a request id) and waits at most 2 s
+  for the page's `note_flush_done(id)`. On shutdown it does this at `WM_QUERYENDSESSION`, before it answers; while it
+  waits it keeps pumping window messages (the page's reply travels through the same thread), and never blocks. It logs
+  whether the note was saved, the wait timed out, or the page could not be asked (a second request while one waits returns
+  at once). The test build's `test_query_end_session` runs the same code on the main thread without waiting inside the
+  command itself, because WebView2 does not deliver the page's reply while one of its own callbacks is still running. If the shutdown is then cancelled the app just carries on.
+  **Accepted limits (cannot be covered):** a forced shutdown that sends no `WM_QUERYENDSESSION`; a killed process, a
+  crash or a power loss; a page that is frozen or a WebView2 that crashed; a database write that fails; a save that
+  takes longer than 2 s. In those cases up to the last 500 ms of typing (or the last failed save) can be lost.
+- **Sanitiser: the core is the authority, the page has a matching copy.** Both rebuild the HTML from tokens; nothing
+  of the input is passed through. It runs on every write and again on every read, so a bad value placed straight into
+  the database is cleaned before it reaches the page. Output is idempotent. One shared test corpus
+  (`src-tauri/tests/note-corpus.json`) is run by the Rust and the TypeScript implementation.
+  - **Limits:** input over 800,000 bytes is refused before it is read; the cleaned HTML may be at most 200,000 bytes.
+    The scanner never panics on any UTF-8 and runs in linear time.
+  - **Allowed:** `p, b, strong, i, em, u, s, strike, ul, ol, li, br`, written lowercase with **no attributes**. Text is
+    re-escaped (`& < >` only). Decoded entities: `&amp; &lt; &gt; &quot; &apos; &nbsp;` and valid numeric references
+    (not NUL, controls or surrogates); anything else stays literal text (`&copy;` becomes `&amp;copy;`). `div` becomes `p`.
+  - **Dropped, text kept:** every other tag (`span`, `a`, `h1`, `img`, ...), every attribute (so no `style`, `href`, `src`,
+    `class`, `on*`, `javascript:`).
+  - **Dropped with their content (to the matching close tag, or to the end):** `script, style, iframe, object, embed,
+applet, svg, math, template, noscript, textarea, title, select, option, head, frameset, noframes, noembed, xmp,
+plaintext`.
+  - **Dropped entirely:** comments, CDATA, doctype, processing instructions, NUL and other control characters
+    (tab and newline stay; `\r\n` becomes `\n`).
+  - **Structure repaired:** unclosed tags are closed at the end; a closing tag closes down to its nearest open match and a
+    stray one is ignored; `p` cannot contain `p`, `ul`, `ol` or `li` (opening one closes the `p`); an `li` outside a list
+    gets an implicit `ul`; text directly inside `ul` or `ol` gets an implicit `li`; nesting deeper than 20 is not opened.
+  - **Page side:** the editor's HTML is run through the sanitiser before saving; loading builds DOM nodes from the cleaned
+    HTML (no `innerHTML` on a raw string); paste and drop insert plain text only.
+
+- **Result (step 8).** Tests: Vitest 183 to 366, Playwright 380 to 445, Rust 214 to 244 (with `test-hooks` 215 to 245, plus
+  the 18 helper tests). UI JS 57.6 KB gzipped. The two sanitisers were compared over 40,209 generated inputs (only the
+  depth-19 `li` case differed; fixed, now in the shared corpus of 108 cases). The flush path was checked end to end on the
+  test build with `scripts/devtools/note-flush-check.mjs` (`test_query_end_session`: `acked` in about 110 ms with the
+  note stored and still there after a restart; a page that does not answer: `timed out` after 2.0 s; a frozen page: `timed
+  out`, then it recovers). **Not tested:** a real Windows shutdown or sign-out (WebView2 calls made while Windows waits for
+  the answer to `WM_QUERYENDSESSION`) and a real tray Quit.
+  - **RAM, release exe (`.test.dev` identifier), real mouse clicks, app plus WebView2, MB, median (worst):**
+    idle control, 5 runs: at start 149.3 (154.6), 3 minutes later 146.1 (158.3), idle CPU 0 % (worst 0.46 %);
+    empty note, clicked into and out of, 3 runs (two were refused because another window covered the click point; nothing
+    was clicked wrongly): 152.3 (152.8) then 148.8 (149.0); a **50 KB note** just opened, 5 runs: 161.7 (168) then 157.7
+    (163.1), so about 12 MB above the idle control. Nothing in the note keeps a timer or listener while idle.
+  - **Not measured:** typing in the note, and collapsing to the pill with an edited note (the 4.16 low-memory check). On
+    the measuring PC Windows would not give the widget the foreground (a hidden window of another program held it), so
+    scripted keyboard input was refused, and a scripted mouse click on Hide did not collapse it; Hide through the page's
+    debug port works in the real app. `scripts/devtools/memory-step8.ps1` has the actions (`note-typed`, `note-pill`,
+    `note-big-pill`, `note-empty-pill`) for a run at the PC.
+  - **Optional follow-ups from the performance audit (not built):** a save serialises the note twice and `set_note` sends the
+    whole note back; the 500 ms wait has no maximum, so unbroken typing saves only at the next pause.
+
 ### 4.11 Minimized pill
 
 - The Hide (–) button collapses the widget to a **360×64 pill** (the native window corner, 8 px; glass): accent circle
@@ -775,6 +835,18 @@ Required checks before release:
   25 MB (medians; worst runs 26 to 42 MB) 3 minutes after they were opened and closed, again in WebView2's graphics
   process; solid panels without blur did not prevent it. Option B is the likely fix for all panels (editor, card and
   popovers), so it should be tested on the visible widget before release.
+  **Step 8 (Tasks note):** release exe, real mouse clicks, 5 runs each, 3 minutes after, app plus WebView2: idle control
+  146.1 MB (worst 158.3; idle CPU 0 %), empty note clicked into and out of 148.8, a 50 KB note just opened 157.7 (163.1),
+  so a large note costs about 12 MB. **Still to measure before release (not measured at step 8):** typing in the note, and
+  the pill with an edited note (to confirm the 4.16 low-memory target still applies and the note flush does not disturb
+  the transition). **Why not:** on the measuring PC the widget never became the foreground window, because a hidden
+  window of another program (`AsHotplugCtrl`, a vendor hotplug helper) held it and Windows refused our request, so the
+  scripted keyboard input was (correctly) refused; and a scripted mouse click on Hide did not collapse the widget,
+  although Hide works in the real app (checked through the page's debug port). **How to run them later**, at the PC with
+  no other copy of the app open, after `pnpm build:measure`:
+  `powershell -File scripts/devtools/memory-step8.ps1 -Exe src-tauri\target-test-measure\release\desktop-glass-calendar.exe
+  -Runs 5 -Actions note-typed,note-pill` (the script also has `note-big-pill` and `note-empty-pill`); each run takes about
+  4.5 minutes and refuses to start while a copy of the app is running.
   **One fresh start read 189 MB** (an idle control run of the step 7 measurement, against 142 to 146 MB for the other
   idle starts), like the 274 MB one-off below; it settled at 184 MB and was not repeated.
   **One-off reading to keep an eye on:** the first run after building read 274 MB fresh (CPU 1.2 %); the rerun of the

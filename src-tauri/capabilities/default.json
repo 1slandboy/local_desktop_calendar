@@ -29,6 +29,9 @@
     "allow-get-calendar-reminders",
     "allow-set-calendar-reminders",
     "allow-get-settings",
-    "allow-set-settings"
+    "allow-set-settings",
+    "allow-get-note",
+    "allow-set-note",
+    "allow-note-flush-done"
   ]
 }

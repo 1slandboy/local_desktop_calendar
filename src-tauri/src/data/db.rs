@@ -9,9 +9,10 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
 use super::error::{DataError, Result};
 use super::model::{
-    Attachment, AttachmentChanges, Calendar, Event, EventCheck, EventInput, Occurrence,
+    Attachment, AttachmentChanges, Calendar, Event, EventCheck, EventInput, Note, Occurrence,
     OccurrenceList, Reminder, ReminderUnit, Settings, SettingsPatch, UpdatedEvent, View,
 };
+use super::note;
 use super::repeat::{self, End, Freq, Rule};
 use super::time::{
     self, add_days, day_number, fmt_date, fmt_local, parse_date, parse_local, to_instant, to_local,
@@ -928,6 +929,53 @@ pub fn set_settings(conn: &mut Connection, patch: &SettingsPatch) -> Result<Sett
     }
     tx.commit()?;
     get_settings(conn)
+}
+
+// ---------- the Tasks note ----------
+
+/// The note, sanitised again on the way out (a value placed straight into the database is cleaned before it reaches
+/// the page). A missing row reads as the empty note. A stored value longer than `note::MAX_INPUT_BYTES` (only
+/// possible when placed straight into the database) is neither read nor tokenized: an `internal` error.
+pub fn get_note(conn: &Connection) -> Result<Note> {
+    // The size is checked in SQL, so an oversized value is never loaded at all.
+    let row = conn
+        .query_row(
+            "SELECT CASE WHEN length(CAST(html AS BLOB)) <= ?1 THEN html END, updated_at \
+             FROM note WHERE id = 1",
+            [note::MAX_INPUT_BYTES as i64],
+            |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?)),
+        )
+        .optional()?;
+    match row {
+        None => Ok(Note::default()),
+        Some((None, _)) => Err(DataError::internal(NOTE_TOO_LONG_STORED)),
+        Some((Some(html), updated_at)) => Ok(Note {
+            html: note::sanitize(&html),
+            updated_at,
+        }),
+    }
+}
+
+/// The fixed message for a stored note over the input limit (no content).
+pub const NOTE_TOO_LONG_STORED: &str = "The stored note is too long to open.";
+
+/// Sanitises and stores the note; returns it as stored. Cleaned HTML over `note::MAX_BYTES` is refused and nothing is
+/// stored; input over `note::MAX_INPUT_BYTES` is refused before it is even read.
+pub fn set_note(conn: &mut Connection, html: &str) -> Result<Note> {
+    if html.len() > note::MAX_INPUT_BYTES {
+        return Err(DataError::invalid(note::TOO_LONG));
+    }
+    let html = note::sanitize(html);
+    if html.len() > note::MAX_BYTES {
+        return Err(DataError::invalid(note::TOO_LONG));
+    }
+    let updated_at = now();
+    conn.execute(
+        "INSERT INTO note (id, html, updated_at) VALUES (1, ?1, ?2) \
+         ON CONFLICT (id) DO UPDATE SET html = excluded.html, updated_at = excluded.updated_at",
+        params![html, updated_at],
+    )?;
+    Ok(Note { html, updated_at })
 }
 
 #[cfg(test)]

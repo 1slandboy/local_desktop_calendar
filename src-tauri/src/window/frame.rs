@@ -10,7 +10,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     WM_ACTIVATE, WM_DISPLAYCHANGE, WM_ENDSESSION, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCPAINT,
-    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND,
+    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND,
 };
 
 const SUBCLASS_ID: usize = 0x4447_4331;
@@ -33,6 +33,9 @@ pub enum Hook {
     Activated,
     /// Windows is shutting down or signing the user out.
     SessionEnding,
+    /// Windows asks whether the session may end (`WM_QUERYENDSESSION`). The handler runs synchronously, before the
+    /// answer, which stays the default one (yes).
+    QueryEndSession,
 }
 
 type Handler = Box<dyn Fn(Hook) + Send + Sync>;
@@ -71,6 +74,11 @@ unsafe extern "system" fn subclass_proc(
         WM_ACTIVATE if wparam.0 & 0xFFFF != 0 => {
             notify(Hook::Activated);
             // SAFETY: forwarding unchanged to the next handler.
+            unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+        }
+        WM_QUERYENDSESSION => {
+            notify(Hook::QueryEndSession);
+            // SAFETY: forwarding unchanged to the next handler, so the answer stays the default TRUE.
             unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
         }
         WM_ENDSESSION if wparam.0 != 0 => {

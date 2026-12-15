@@ -203,6 +203,13 @@ export interface SettingsPatch {
   accent?: Accent;
 }
 
+/** The Tasks note (BUILD_V1.md 4.10). `html` is already sanitised; '' when there is no visible text. */
+export interface Note {
+  html: string;
+  /** Unix seconds of the last save; 0 when never saved. */
+  updatedAt: number;
+}
+
 export interface Recovery {
   /** 'damaged': the file failed its check. 'missing': calendar.db was missing or empty while backups existed. */
   cause: 'damaged' | 'missing';
@@ -287,6 +294,14 @@ export interface Api {
   setCalendarReminders(id: number, reminders: Reminder[]): Promise<Reminder[]>;
   getSettings(): Promise<Settings>;
   setSettings(patch: SettingsPatch): Promise<Settings>;
+  getNote(): Promise<Note>;
+  /** Sanitises, stores and returns the note as stored. Rejects 'invalid' above 200,000 bytes. */
+  setNote(html: string): Promise<Note>;
+  /** Windows is shutting down, signing out, or Quit was chosen: save the note now, then call `noteFlushDone(id, saved)`.
+   * The core waits at most 2 s. */
+  onFlushNote(handler: (id: number) => void): Promise<() => void>;
+  /** `saved` is false when the note could not be saved (the core logs it). */
+  noteFlushDone(id: number, saved: boolean): Promise<void>;
   /** Events or occurrences changed (also after a calendar is shown or hidden): load the range again. */
   onEventsChanged(handler: () => void): Promise<() => void>;
   onCalendarsChanged(handler: () => void): Promise<() => void>;
@@ -322,6 +337,10 @@ const tauriApi: Api = {
     call<Reminder[]>('set_calendar_reminders', { id, reminders }),
   getSettings: () => call<Settings>('get_settings'),
   setSettings: (patch) => call<Settings>('set_settings', { patch }),
+  getNote: () => call<Note>('get_note'),
+  setNote: (html) => call<Note>('set_note', { html }),
+  onFlushNote: (handler) => listen<number>('flush-note', (e) => handler(e.payload)),
+  noteFlushDone: (id, saved) => call<void>('note_flush_done', { id, saved }),
   onEventsChanged: (handler) => listen('events-changed', () => handler()),
   onCalendarsChanged: (handler) => listen('calendars-changed', () => handler()),
   onSettingsChanged: (handler) => listen<Settings>('settings-changed', (e) => handler(e.payload)),

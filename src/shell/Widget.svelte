@@ -1,17 +1,36 @@
 <script lang="ts">
-  // The widget: calendar column | divider | Tasks column (BUILD_V1.md 4.3). The Tasks note arrives in step 8.
+  // The widget: calendar column | divider | Tasks column (BUILD_V1.md 4.3).
   import CalendarColumn from '../calendar/CalendarColumn.svelte';
   import EventCard from '../card/EventCard.svelte';
   import EventEditor from '../editor/EventEditor.svelte';
   import { summary } from '../lib/card/state.svelte';
   import { editor } from '../lib/editor/state.svelte';
   import { api } from '../lib/api';
+  import { flushNoteWithin } from '../lib/note/session';
+  import { showToast } from '../lib/ui/toast.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import IconButton from '../lib/ui/IconButton.svelte';
   import { dragWindow } from './drag';
   import ResizeHandles from './ResizeHandles.svelte';
+  import TasksNote from './TasksNote.svelte';
 
   let { build = null }: { build?: string | null } = $props();
+
+  let hiding = false;
+  /** Save the note first (waiting at most 300 ms), then collapse to the pill. A note that could not be saved (or is
+   * still being saved) keeps the widget open: collapsing would unmount the editor with the text still in it. */
+  async function hide() {
+    if (hiding) return; // a second click while the first still waits
+    hiding = true;
+    try {
+      const saved = await flushNoteWithin(300, () =>
+        showToast('The note is not saved yet.', 3200, 'error'),
+      );
+      if (saved) await api.collapse();
+    } finally {
+      hiding = false;
+    }
+  }
 </script>
 
 <main class="widget" aria-label="Desktop Glass Calendar">
@@ -26,11 +45,11 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <header class="head tasks-head" onpointerdown={dragWindow}>
         <h2>Tasks</h2>
-        <IconButton label="Hide" data-keeps-card data-keeps-popover onclick={() => api.collapse()}>
+        <IconButton label="Hide" data-keeps-card data-keeps-popover onclick={hide}>
           <Icon name="minus" size={14} />
         </IconButton>
       </header>
-      <div class="note">The Tasks note arrives in step 8.</div>
+      <TasksNote />
     </aside>
   </div>
   {#if build}<div class="build" data-build>test build · {build}</div>{/if}
@@ -105,16 +124,5 @@
     font-size: 20px;
     font-weight: 700;
     letter-spacing: -0.4px;
-  }
-  .note {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    place-items: center;
-    border-radius: 18px;
-    background: rgba(var(--ink), 0.07);
-    border: 1px solid rgba(var(--ink), 0.14);
-    font-size: 13px;
-    color: rgba(var(--ink), 0.7);
   }
 </style>

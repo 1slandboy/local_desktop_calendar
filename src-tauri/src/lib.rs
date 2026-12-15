@@ -92,6 +92,9 @@ fn run_app() {
         data::commands::set_calendar_reminders,
         data::commands::get_settings,
         data::commands::set_settings,
+        data::commands::get_note,
+        data::commands::set_note,
+        shell::commands::note_flush_done,
     ]);
     #[cfg(feature = "test-hooks")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -104,6 +107,7 @@ fn run_app() {
         shell::commands::test_memory_level,
         data::commands::test_pick_attachments,
         data::commands::test_opened,
+        shell::commands::test_query_end_session,
         data::commands::data_status,
         data::commands::list_occurrences,
         data::commands::get_event,
@@ -121,6 +125,9 @@ fn run_app() {
         data::commands::set_calendar_reminders,
         data::commands::get_settings,
         data::commands::set_settings,
+        data::commands::get_note,
+        data::commands::set_note,
+        shell::commands::note_flush_done,
     ]);
 
     builder
@@ -140,6 +147,8 @@ fn run_app() {
             }
             let changed = shell::autostart::first_run_default(&mut settings);
             app.manage(controller::Shell::new(data_dir.clone(), settings.clone()));
+            // Before the window procedure is hooked: a shutdown query may come at any time after that.
+            app.manage(shell::note_flush::FlushGate::default());
             // The database opens on its own thread; the window does not wait for it (BUILD_V1.md 4.14).
             let data = data::Data::opening();
             app.manage(data.clone());
@@ -218,8 +227,112 @@ fn run_app() {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     #[test]
     fn the_identifier_constant_is_the_configs() {
         assert_eq!(super::IDENTIFIER, super::context().config().identifier);
+    }
+
+    /// The string items of `const NAME: &[&str] = &[ ... ];` in build.rs.
+    fn build_list(name: &str) -> BTreeSet<String> {
+        let build = include_str!("../build.rs");
+        let start = build
+            .find(&format!("const {name}: &[&str] = &["))
+            .unwrap_or_else(|| panic!("{name} in build.rs"));
+        let body = &build[start..];
+        let body = &body[body.find("= &[").unwrap() + 4..body.find("];").unwrap()];
+        body.split(',')
+            .map(|item| item.trim().trim_matches('"').to_owned())
+            .filter(|item| !item.is_empty())
+            .collect()
+    }
+
+    /// The command names of the two `generate_handler!` lists in this file (release, then test build).
+    fn handler_lists() -> Vec<BTreeSet<String>> {
+        let lib = include_str!("lib.rs");
+        let needle = concat!("generate", "_handler![");
+        lib.match_indices(needle)
+            .map(|(at, _)| {
+                let body = &lib[at + needle.len()..];
+                body[..body.find(']').unwrap()]
+                    .split(',')
+                    .filter_map(|path| path.trim().rsplit("::").next())
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn permission(command: &str) -> String {
+        format!("allow-{}", command.replace('_', "-"))
+    }
+
+    fn allow_permissions(list: &serde_json::Value) -> BTreeSet<String> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.as_str())
+            .filter(|p| p.starts_with("allow-"))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn every_command_is_registered_and_permitted_in_the_right_build() {
+        let release = build_list("COMMANDS");
+        let test = build_list("TEST_COMMANDS");
+        for name in ["get_note", "set_note", "note_flush_done"] {
+            assert!(release.contains(name) && test.contains(name), "{name}");
+        }
+        assert!(test.contains("test_query_end_session"));
+        assert!(release.is_subset(&test));
+        let test_only: BTreeSet<String> = test.difference(&release).cloned().collect();
+        assert!(
+            release.iter().all(|c| !c.starts_with("test_")),
+            "{release:?}"
+        );
+        assert!(
+            test_only.iter().all(|c| c.starts_with("test_")),
+            "{test_only:?}"
+        );
+
+        // The invoke handlers register exactly the listed commands.
+        assert_eq!(handler_lists(), vec![release.clone(), test.clone()]);
+
+        // The release capability grants exactly the release commands; the test capability only the test-only ones.
+        let default: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        assert_eq!(
+            allow_permissions(&default["permissions"]),
+            release.iter().map(|c| permission(c)).collect()
+        );
+        let test_conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.testhooks.conf.json")).unwrap();
+        let test_cap = test_conf["app"]["security"]["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["identifier"] == "test-hooks")
+            .expect("the test-hooks capability");
+        assert_eq!(
+            allow_permissions(&test_cap["permissions"]),
+            test_only.iter().map(|c| permission(c)).collect()
+        );
+
+        // The release check knows every test-only command and permission.
+        let script = include_str!("../../scripts/check-release-hooks.mjs");
+        for name in &test_only {
+            assert!(
+                script.contains(&format!("'{name}'")),
+                "{name} in check-release-hooks.mjs"
+            );
+            assert!(
+                script.contains(&format!("'{}'", permission(name))),
+                "{} in check-release-hooks.mjs",
+                permission(name)
+            );
+        }
     }
 }

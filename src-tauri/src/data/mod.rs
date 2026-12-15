@@ -10,6 +10,7 @@ pub mod db;
 pub mod error;
 pub mod migrate;
 pub mod model;
+pub mod note;
 pub mod open;
 pub mod repeat;
 pub mod store;

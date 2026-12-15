@@ -13,6 +13,7 @@ import type {
   DataError,
   DataStatus,
   EventInput,
+  Note,
   Occurrence,
   PickedFile,
   PickedFiles,
@@ -233,6 +234,9 @@ function mockData(options: MockOptions = {}) {
   const chosen = new Map<string, PickedFile>();
   const listeners = { events: new Set<() => void>(), calendars: new Set<() => void>() };
   const settingsListeners = new Set<(s: Settings) => void>();
+  // The mock stores what it is given (the real core sanitises); tests drive a flush with `flushListeners`.
+  let note: Note = { html: '', updatedAt: 0 };
+  const flushListeners = new Set<(id: number) => void>();
   const fail = (kind: DataError['kind'], message: string): never => {
     throw { kind, message } satisfies DataError;
   };
@@ -518,6 +522,14 @@ function mockData(options: MockOptions = {}) {
       settingsListeners.forEach((h) => h({ ...settings }));
       return { ...settings };
     },
+    getNote: async () => (closedDatabase(), { ...note }),
+    setNote: async (html) => {
+      if (html.length > 200_000) fail('invalid', 'The note is too long.');
+      note = { html, updatedAt: Math.floor(Date.now() / 1000) };
+      return { ...note };
+    },
+    onFlushNote: subscribe(flushListeners),
+    noteFlushDone: async () => {},
     onEventsChanged: subscribe(listeners.events),
     onCalendarsChanged: subscribe(listeners.calendars),
     onSettingsChanged: subscribe(settingsListeners),

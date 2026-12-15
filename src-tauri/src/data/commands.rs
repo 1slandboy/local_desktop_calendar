@@ -13,8 +13,8 @@ use super::attach::{self, Attachments};
 use super::db;
 use super::error::{DataError, Result};
 use super::model::{
-    Calendar, DataStatus, Event, EventCheck, EventInput, OccurrenceList, PickedFiles, Reminder,
-    Settings, SettingsPatch, UpdatedEvent,
+    Calendar, DataStatus, Event, EventCheck, EventInput, Note, OccurrenceList, PickedFiles,
+    Reminder, Settings, SettingsPatch, UpdatedEvent,
 };
 use super::open;
 use super::time;
@@ -351,6 +351,19 @@ pub async fn set_settings(app: AppHandle, patch: SettingsPatch) -> Result<Settin
     let settings = run(&app, move |conn| db::set_settings(conn, &patch)).await?;
     let _ = app.emit(SETTINGS_CHANGED, settings.clone());
     Ok(settings)
+}
+
+/// The Tasks note (BUILD_V1.md 4.10), sanitised.
+#[tauri::command]
+pub async fn get_note(app: AppHandle) -> Result<Note> {
+    run(&app, |conn| db::get_note(conn)).await
+}
+
+/// Sanitises and stores the note; returns it as stored, so the page can compare. Too long: 'invalid' with a message,
+/// and nothing is stored. No event: the page that saved it is the only one showing it.
+#[tauri::command]
+pub async fn set_note(app: AppHandle, html: String) -> Result<Note> {
+    run(&app, move |conn| db::set_note(conn, &html)).await
 }
 
 /// Starts opening the database on its own thread; the window does not wait for it. Emits `events-changed` once it

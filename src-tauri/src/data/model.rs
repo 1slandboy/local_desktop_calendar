@@ -276,6 +276,15 @@ pub struct Settings {
     pub accent: String,
 }
 
+/// The Tasks note (BUILD_V1.md 4.10). `html` is always sanitised; `''` when it has no visible text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Note {
+    pub html: String,
+    /// Unix seconds of the last save; 0 when never saved.
+    pub updated_at: i64,
+}
+
 /// Fields to change; missing fields keep their value.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

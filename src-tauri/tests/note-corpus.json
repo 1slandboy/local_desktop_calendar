@@ -1,0 +1,270 @@
+{
+  "comment": "Shared by the Rust sanitiser (src-tauri/src/data/note.rs) and the TypeScript one (src/lib/note/sanitize.ts). Spec: BUILD_V1.md 4.10. Every output must also be unchanged when sanitised again.",
+  "cases": [
+    { "name": "empty", "in": "", "out": "" },
+    { "name": "plain text", "in": "hello", "out": "hello" },
+    { "name": "paragraph", "in": "<p>hi</p>", "out": "<p>hi</p>" },
+    { "name": "uppercase tags", "in": "<P>Hi</P>", "out": "<p>Hi</p>" },
+    {
+      "name": "every inline tag",
+      "in": "<b>a</b><strong>b</strong><i>c</i><em>d</em><u>e</u><s>f</s><strike>g</strike>",
+      "out": "<b>a</b><strong>b</strong><i>c</i><em>d</em><u>e</u><s>f</s><strike>g</strike>"
+    },
+    {
+      "name": "bullets",
+      "in": "<ul><li>a</li><li>b</li></ul>",
+      "out": "<ul><li>a</li><li>b</li></ul>"
+    },
+    { "name": "numbered", "in": "<ol><li>a</li></ol>", "out": "<ol><li>a</li></ol>" },
+    {
+      "name": "nested list",
+      "in": "<ul><li>a<ul><li>b</li></ul></li></ul>",
+      "out": "<ul><li>a<ul><li>b</li></ul></li></ul>"
+    },
+    { "name": "br", "in": "a<br>b", "out": "a<br>b" },
+    { "name": "self-closing br", "in": "a<br/>b", "out": "a<br>b" },
+    {
+      "name": "attributes are dropped",
+      "in": "<p onclick=\"x()\" style=\"color:red\" class=\"a\" id=\"b\">t</p>",
+      "out": "<p>t</p>"
+    },
+    {
+      "name": "event attribute on an allowed tag",
+      "in": "<b onmouseover=alert(1)>x</b>",
+      "out": "<b>x</b>"
+    },
+    {
+      "name": "a quoted attribute may hold a >",
+      "in": "<p title=\"a>b\">t</p>",
+      "out": "<p>t</p>"
+    },
+    { "name": "script", "in": "<script>alert(1)</script>x", "out": "x" },
+    { "name": "script uppercase", "in": "<SCRIPT>x</SCRIPT>y", "out": "y" },
+    { "name": "script never closed", "in": "<script>x", "out": "" },
+    { "name": "style", "in": "a<style>p{}</style>b", "out": "ab" },
+    { "name": "iframe", "in": "<iframe src=\"https://e.com\"></iframe>x", "out": "x" },
+    { "name": "img with onerror", "in": "<img src=x onerror=alert(1)>t", "out": "t" },
+    {
+      "name": "javascript link",
+      "in": "<a href=\"javascript:alert(1)\">link</a>",
+      "out": "link"
+    },
+    { "name": "span with style", "in": "<span style=\"font-weight:bold\">x</span>", "out": "x" },
+    { "name": "heading is unwrapped", "in": "<h1>Title</h1>text", "out": "Titletext" },
+    { "name": "svg with script", "in": "<svg><script>x</script></svg>y", "out": "y" },
+    { "name": "svg with shapes", "in": "<svg><circle/>t</svg>y", "out": "y" },
+    { "name": "textarea keeps no markup", "in": "<textarea><b>x</b></textarea>y", "out": "y" },
+    { "name": "math", "in": "<math><mi>x</mi></math>z", "out": "z" },
+    { "name": "div becomes p", "in": "<div>a</div><div>b</div>", "out": "<p>a</p><p>b</p>" },
+    { "name": "comment", "in": "<!-- c -->x", "out": "x" },
+    { "name": "comment never closed", "in": "a<!-- x", "out": "a" },
+    { "name": "cdata", "in": "<![CDATA[x]]>y", "out": "y" },
+    { "name": "doctype", "in": "<!DOCTYPE html>x", "out": "x" },
+    { "name": "processing instruction", "in": "<?php echo 1 ?>x", "out": "x" },
+    {
+      "name": "broken tag trick",
+      "in": "<scr<script>ipt>alert(1)</script>",
+      "out": "ipt&gt;alert(1)"
+    },
+    { "name": "tag cut off by the end", "in": "a<p", "out": "a" },
+    {
+      "name": "text with < & >",
+      "in": "1 < 2 & 3 > 2",
+      "out": "1 &lt; 2 &amp; 3 &gt; 2"
+    },
+    { "name": "< before a space or digit", "in": "< b>x <3", "out": "&lt; b&gt;x &lt;3" },
+    {
+      "name": "escaped markup stays text",
+      "in": "&lt;script&gt;alert(1)&lt;/script&gt;",
+      "out": "&lt;script&gt;alert(1)&lt;/script&gt;"
+    },
+    { "name": "double escape", "in": "&amp;amp;", "out": "&amp;amp;" },
+    { "name": "unknown entity", "in": "&copy; &bogus;", "out": "&amp;copy; &amp;bogus;" },
+    { "name": "entity without semicolon", "in": "AT&T &amp 1", "out": "AT&amp;T &amp;amp 1" },
+    { "name": "numeric entities", "in": "&#65;&#x42;", "out": "AB" },
+    { "name": "NUL as an entity stays literal", "in": "&#0;x", "out": "&amp;#0;x" },
+    { "name": "surrogate entity stays literal", "in": "&#xD800;", "out": "&amp;#xD800;" },
+    { "name": "out of range entity stays literal", "in": "&#x110000;", "out": "&amp;#x110000;" },
+    { "name": "nbsp", "in": "a&nbsp;b", "out": "a\u00a0b" },
+    { "name": "quote entities", "in": "&quot;x&apos;", "out": "\"x'" },
+    { "name": "NUL and controls are removed", "in": "a\u0000b\u0001c\u007fd", "out": "abcd" },
+    { "name": "tab and newline stay", "in": "a\tb\nc", "out": "a\tb\nc" },
+    { "name": "CRLF becomes LF", "in": "a\r\nb", "out": "a\nb" },
+    { "name": "unicode", "in": "<p>한글 😀 é</p>", "out": "<p>한글 😀 é</p>" },
+    { "name": "unclosed tag is closed", "in": "<b>unclosed", "out": "<b>unclosed</b>" },
+    { "name": "misnested tags", "in": "<b><i>x</b></i>", "out": "<b><i>x</i></b>" },
+    { "name": "stray closing tag", "in": "x</p>y", "out": "xy" },
+    { "name": "p cannot hold p", "in": "<p>a<p>b", "out": "<p>a</p><p>b</p>" },
+    {
+      "name": "whitespace between blocks",
+      "in": "<p>x</p>\n<p>y</p>",
+      "out": "<p>x</p>\n<p>y</p>"
+    },
+    {
+      "name": "blank line is kept inside text",
+      "in": "<p>a</p><p><br></p><p>b</p>",
+      "out": "<p>a</p><p><br></p><p>b</p>"
+    },
+    { "name": "empty paragraph is no text", "in": "<p><br></p>", "out": "" },
+    { "name": "spaces only", "in": "<p> </p>", "out": "" },
+    { "name": "nbsp only", "in": "<p>&nbsp;</p>", "out": "" },
+    { "name": "empty inline tag", "in": "<b></b>", "out": "" },
+    { "name": "empty list", "in": "<ul><li></li></ul>", "out": "" },
+    {
+      "name": "a bare quote after the name starts a quoted run",
+      "in": "<p \"a>b\">t</p>",
+      "out": "<p>t</p>"
+    },
+    {
+      "name": "a quote inside an attribute name starts a quoted run",
+      "in": "<p a\"b>c\"d>t</p>",
+      "out": "<p>t</p>"
+    },
+    {
+      "name": "a quote inside an attribute value starts a quoted run",
+      "in": "<p a=b'c>d'>t</p>",
+      "out": "<p>t</p>"
+    },
+    { "name": "quoted runs of both kinds", "in": "<b x='>'\"y>\">t</b>", "out": "<b>t</b>" },
+    {
+      "name": "an unterminated double quote drops to the end",
+      "in": "a<p title=\"x>b</p>",
+      "out": "a"
+    },
+    { "name": "an unterminated single quote drops to the end", "in": "a<b 'x>y", "out": "a" },
+    { "name": "a quote inside the name is part of the name", "in": "<b\"x>t", "out": "t" },
+    {
+      "name": "the close tag of dropped content may hold a quoted >",
+      "in": "<script>a</script x=\">\">b",
+      "out": "b"
+    },
+    {
+      "name": "a longer close tag name does not end dropped content",
+      "in": "<script>a</scripts>b</script>c",
+      "out": "c"
+    },
+    {
+      "name": "a self-closing uppercase close tag ends dropped content",
+      "in": "<style>a</STYLE/>b",
+      "out": "b"
+    },
+    { "name": "a newline before > in the close tag", "in": "<style>a</style\n>b", "out": "b" },
+    { "name": "a close tag cut off by the end", "in": "<title>a</title", "out": "" },
+    { "name": "a close tag with an unterminated quote", "in": "<script>a</script '>", "out": "" },
+    { "name": "an unclosed textarea drops to the end", "in": "x<textarea>a", "out": "x" },
+    {
+      "name": "an open item ends at the next item",
+      "in": "<ul><li>a<li>b",
+      "out": "<ul><li>a</li><li>b</li></ul>"
+    },
+    {
+      "name": "a nested list closes back to the outer item",
+      "in": "<ul><li>a<ul><li>b<li>c</ul>d",
+      "out": "<ul><li>a<ul><li>b</li><li>c</li></ul>d</li></ul>"
+    },
+    {
+      "name": "a list directly in a list gets an item",
+      "in": "<ul><ul><li>x</li></ul></ul>",
+      "out": "<ul><li><ul><li>x</li></ul></li></ul>"
+    },
+    {
+      "name": "a bullet list directly in a numbered list",
+      "in": "<ol><ul><li>x",
+      "out": "<ol><li><ul><li>x</li></ul></li></ol>"
+    },
+    {
+      "name": "an inline tag directly in a list gets an item",
+      "in": "<ul><b>x</b></ul>",
+      "out": "<ul><li><b>x</b></li></ul>"
+    },
+    {
+      "name": "whitespace only text in a list is dropped",
+      "in": "<ul> \n\t<li>a</li>\u00a0\u0085</ul>",
+      "out": "<ul><li>a</li></ul>"
+    },
+    {
+      "name": "U+FEFF in a list is content",
+      "in": "<ul>\ufeff<li>a</li></ul>",
+      "out": "<ul><li>\ufeff</li><li>a</li></ul>"
+    },
+    { "name": "U+FEFF alone is visible text", "in": "\ufeff", "out": "\ufeff" },
+    { "name": "U+0085 alone is no text", "in": "<p>\u0085</p>", "out": "" },
+    {
+      "name": "C0 and C1 controls are removed",
+      "in": "a\u0001b\u001fc\u007fd\u0080e\u009ff",
+      "out": "abcdef"
+    },
+    { "name": "a lone CR is removed", "in": "a\rb", "out": "ab" },
+    { "name": "tab and newline references", "in": "x&#9;y&#10;z", "out": "x\ty\nz" },
+    {
+      "name": "control references stay literal",
+      "in": "&#13;&#x0D;&#127;&#x85;&#x9F;&#1;",
+      "out": "&amp;#13;&amp;#x0D;&amp;#127;&amp;#x85;&amp;#x9F;&amp;#1;"
+    },
+    { "name": "hex marker in either case", "in": "&#X41;&#x41;&#65;", "out": "AAA" },
+    { "name": "nbsp as a hex reference", "in": "&#xa0;x", "out": "\u00a0x" },
+    {
+      "name": "depth: 19 open, an li needs ul and li, neither opens",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><li>x",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b>x</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    {
+      "name": "depth: 19 open, two items keep their text",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><li>x</li><li>y",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b>xy</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    {
+      "name": "depth: 19 open, an item with stray close tags",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><li>x</li></ul>y",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b>xy</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    {
+      "name": "depth: 18 open, the implicit ul and li fit",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><li>x",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><ul><li>x</li></ul></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    {
+      "name": "depth: a list in a list with room for one opens neither",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><ul><ul>x</ul>y",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><ul><li>x</li></ul>y</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    {
+      "name": "depth: at the cap a close tag closes the nearest open match",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><i>a<u>b</u>c<b>d</b>e",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><i>abcd</i></b>e</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    {
+      "name": "depth: what needs an item in a list at the cap is dropped",
+      "in": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><ul>gone<br><i>gone</i><ul>gone</ul></ul>kept",
+      "out": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><ul></ul>kept</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+    },
+    { "name": "only empty elements", "in": "<b></b><p><br></p><ul><li></li></ul>", "out": "" },
+    {
+      "name": "empty inline tags around text are kept",
+      "in": "<b></b>x<i></i>",
+      "out": "<b></b>x<i></i>"
+    },
+    {
+      "name": "an empty paragraph before text is kept",
+      "in": "<p></p><p>x</p>",
+      "out": "<p></p><p>x</p>"
+    },
+    { "name": "whitespace of every kind is no text", "in": "&nbsp;\u0085 \n\t", "out": "" },
+    { "name": "a comment closed at once by >", "in": "a<!-->b-->c", "out": "ac" },
+    { "name": "a comment closed at once by ->", "in": "a<!--->b-->c", "out": "ac" },
+    { "name": "an empty comment", "in": "a<!---->b", "out": "ab" },
+    { "name": "bogus comments end at the first >", "in": "a<!x>b<?y>c", "out": "abc" },
+    { "name": "a bogus comment ignores quotes", "in": "a<!x \"y>\">b", "out": "a\"&gt;b" },
+    { "name": "a bogus comment cut off by the end", "in": "a<?", "out": "a" },
+    {
+      "name": "a slash not followed by a letter is text",
+      "in": "a</ b>c</1>d</>e",
+      "out": "a&lt;/ b&gt;c&lt;/1&gt;d&lt;/&gt;e"
+    },
+    {
+      "name": "tag names are lowercased as ASCII only (Kelvin sign is not k)",
+      "in": "a<stri\u212Ae>b</stri\u212Ae>c",
+      "out": "abc"
+    }
+  ]
+}

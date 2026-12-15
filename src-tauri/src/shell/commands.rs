@@ -33,6 +33,47 @@ pub fn set_theme(app: AppHandle, theme: String) -> Result<(), String> {
     controller::set_theme(&app, &theme)
 }
 
+/// The page answered flush request `id` (`flush-note`, BUILD_V1.md 4.10); `saved` says whether its save worked.
+/// Async, so it never waits for the main thread, which may be the one waiting for this call. Unknown or stale ids
+/// are ignored (and so is their `saved`).
+#[tauri::command]
+pub async fn note_flush_done(app: AppHandle, id: u64, saved: bool) {
+    use tauri::Manager;
+    if let Some(gate) = app.try_state::<super::note_flush::FlushGate>() {
+        gate.ack(id, saved);
+    }
+}
+
+/// Test builds only: the exact path of `WM_QUERYENDSESSION` (emit `flush-note`, wait while pumping messages on the
+/// main thread, log the outcome) without shutting Windows down. Returns "acked", "save failed", "timed out",
+/// "not asked" or "already waiting". `timeoutMs` may shorten the 2 s deadline (never lengthen it).
+///
+/// The wait is posted to the main thread rather than run inside this command: a synchronous command would run inside
+/// WebView2's request callback, and WebView2 raises no further events (so no reply) until that callback returns.
+#[cfg(feature = "test-hooks")]
+#[tauri::command]
+pub async fn test_query_end_session(app: AppHandle, timeout_ms: Option<u64>) -> String {
+    use super::note_flush::DEADLINE;
+    let timeout = timeout_ms.map_or(DEADLINE, |ms| {
+        std::time::Duration::from_millis(ms).min(DEADLINE)
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    let posted = app.run_on_main_thread(move || {
+        let _ = tx.send(controller::on_query_end_session(&handle, timeout));
+    });
+    if posted.is_err() {
+        return "main thread unavailable".into();
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(timeout + std::time::Duration::from_secs(5))
+            .map_or("no answer", |flush| flush.as_str())
+            .to_owned()
+    })
+    .await
+    .unwrap_or_else(|_| "no answer".into())
+}
+
 /// Test builds only: hide or show the whole window, like a tray left click.
 #[cfg(feature = "test-hooks")]
 #[tauri::command]

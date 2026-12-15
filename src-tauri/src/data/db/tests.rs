@@ -808,3 +808,134 @@ fn a_null_selected_date_goes_back_to_today_and_a_missing_one_is_kept() {
     assert_eq!(s.selected_date, None, "null: back to today");
     assert_eq!(s.view, View::Week);
 }
+
+// ---------- the Tasks note ----------
+
+fn note_rows(c: &Connection) -> i64 {
+    c.query_row("SELECT count(*) FROM note", [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn the_note_starts_empty_and_is_sanitised_on_write() {
+    let mut c = conn();
+    assert_eq!(get_note(&c).unwrap(), Note::default());
+    let before = now();
+    let saved = set_note(
+        &mut c,
+        "<p onclick=\"x()\">Buy <b>milk</b><script>bad()</script></p>",
+    )
+    .unwrap();
+    assert_eq!(saved.html, "<p>Buy <b>milk</b></p>");
+    assert!(saved.updated_at >= before, "{saved:?}");
+    assert_eq!(get_note(&c).unwrap(), saved);
+    assert_eq!(note_rows(&c), 1);
+    assert_eq!(
+        serde_json::to_value(&saved).unwrap(),
+        serde_json::json!({ "html": "<p>Buy <b>milk</b></p>", "updatedAt": saved.updated_at })
+    );
+}
+
+#[test]
+fn a_note_with_no_visible_text_is_stored_as_empty() {
+    let mut c = conn();
+    set_note(&mut c, "<p>x</p>").unwrap();
+    let saved = set_note(&mut c, "<p><br></p><p>&nbsp; </p><b></b>").unwrap();
+    assert_eq!(saved.html, "");
+    let stored: String = c
+        .query_row("SELECT html FROM note WHERE id = 1", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stored, "");
+    assert_eq!(note_rows(&c), 1);
+}
+
+#[test]
+fn a_dirty_note_placed_in_the_database_is_cleaned_on_read() {
+    let c = conn();
+    c.execute(
+        "UPDATE note SET html = ?1, updated_at = 7 WHERE id = 1",
+        ["<img src=x onerror=alert(1)><p style=\"x\">hi<iframe src=y></iframe>"],
+    )
+    .unwrap();
+    assert_eq!(
+        get_note(&c).unwrap(),
+        Note {
+            html: "<p>hi</p>".into(),
+            updated_at: 7
+        }
+    );
+}
+
+#[test]
+fn saving_the_note_updates_the_time_and_keeps_one_row() {
+    let mut c = conn();
+    set_note(&mut c, "a").unwrap();
+    c.execute("UPDATE note SET updated_at = 5 WHERE id = 1", [])
+        .unwrap();
+    let saved = set_note(&mut c, "b").unwrap();
+    assert!(saved.updated_at > 5);
+    assert_eq!(get_note(&c).unwrap().updated_at, saved.updated_at);
+    // Even without the row the save puts it back (still one row).
+    c.execute("DELETE FROM note", []).unwrap();
+    assert_eq!(get_note(&c).unwrap(), Note::default());
+    set_note(&mut c, "c").unwrap();
+    assert_eq!(note_rows(&c), 1);
+    assert_eq!(get_note(&c).unwrap().html, "c");
+}
+
+#[test]
+fn a_note_over_the_size_cap_is_refused_and_nothing_is_stored() {
+    use crate::data::note::{MAX_BYTES, MAX_INPUT_BYTES, TOO_LONG};
+    let mut c = conn();
+    set_note(&mut c, "kept").unwrap();
+    // Exactly at the cap after cleaning: stored.
+    let at_cap = "a".repeat(MAX_BYTES);
+    assert_eq!(set_note(&mut c, &at_cap).unwrap().html.len(), MAX_BYTES);
+    set_note(&mut c, "kept").unwrap();
+    // One byte over after cleaning: refused with a message.
+    let e = set_note(&mut c, &"a".repeat(MAX_BYTES + 1)).unwrap_err();
+    assert_eq!((e.kind, e.message.as_str()), (ErrorKind::Invalid, TOO_LONG));
+    // Escaping counts: 40,001 `&` become 200,005 bytes.
+    let e = set_note(&mut c, &"&".repeat(MAX_BYTES / 5 + 1)).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Invalid);
+    // Long input that cleans to little is fine below the early limit, refused above it.
+    let mostly_markup = "<span>".repeat(MAX_INPUT_BYTES / 6 + 1) + "x";
+    assert!(mostly_markup.len() > MAX_INPUT_BYTES);
+    let e = set_note(&mut c, &mostly_markup).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Invalid);
+    let under = "<span>".repeat(MAX_INPUT_BYTES / 6) + "x";
+    assert!(under.len() <= MAX_INPUT_BYTES);
+    assert_eq!(set_note(&mut c, &under).unwrap().html, "x");
+    set_note(&mut c, "kept").unwrap();
+    let _ = set_note(&mut c, &"a".repeat(MAX_INPUT_BYTES + 1)).unwrap_err();
+    assert_eq!(get_note(&c).unwrap().html, "kept");
+}
+
+#[test]
+fn a_stored_note_over_the_input_limit_is_not_read() {
+    use crate::data::note::MAX_INPUT_BYTES;
+    let c = conn();
+    // Exactly at the limit (counted in UTF-8 bytes): read and cleaned.
+    let mut at_limit = "<b>".to_owned() + &"한".repeat((MAX_INPUT_BYTES - 3) / 3);
+    at_limit.push_str(&"a".repeat(MAX_INPUT_BYTES - at_limit.len()));
+    assert_eq!(at_limit.len(), MAX_INPUT_BYTES);
+    assert!(at_limit.chars().count() < MAX_INPUT_BYTES / 2);
+    c.execute(
+        "UPDATE note SET html = ?1, updated_at = 3 WHERE id = 1",
+        [&at_limit],
+    )
+    .unwrap();
+    let note = get_note(&c).unwrap();
+    assert_eq!(note.updated_at, 3);
+    assert!(note.html.starts_with("<b>한") && note.html.ends_with("a</b>"));
+    // One byte over: an internal error with the fixed message, nothing of the content.
+    let over = at_limit + "x";
+    c.execute("UPDATE note SET html = ?1 WHERE id = 1", [&over])
+        .unwrap();
+    let e = get_note(&c).unwrap_err();
+    assert_eq!(
+        (e.kind, e.message.as_str()),
+        (ErrorKind::Internal, NOTE_TOO_LONG_STORED)
+    );
+    assert!(!e.message.contains('한') && !e.message.contains("<b>"));
+}

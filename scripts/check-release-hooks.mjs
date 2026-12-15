@@ -41,6 +41,9 @@ const MARKERS = [
   // `test_opened` lists open/show requests that test builds record instead of launching anything.
   'test_opened',
   'allow-test-opened',
+  // `test_query_end_session` runs the shutdown-query note flush without shutting Windows down.
+  'test_query_end_session',
+  'allow-test-query-end-session',
   '--data-dir',
   // The shell helper's fakes (BUILD_V1.md 4.15): fixed paths instead of the dialog, a recorder instead of a launch.
   'DGC_TEST_HELPER_PICK',
@@ -82,6 +85,7 @@ if (!expectHooks) {
     'allow-test-memory-level',
     'allow-test-pick-attachments',
     'allow-test-opened',
+    'allow-test-query-end-session',
   ])
     if (caps.includes(p)) problems.push(`capabilities/default.json grants ${p}`);
   const wf = '.github/workflows';

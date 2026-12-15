@@ -2,6 +2,7 @@
 
 pub mod geometry;
 pub mod memory;
+pub mod note_flush;
 pub mod settings;
 pub mod state;
 pub mod transition;

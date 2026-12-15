@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { calendar, startCalendar } from '../calendar/state.svelte';
   import { api, type ShellInfo } from '../lib/api';
+  import { listenForNoteFlush } from '../lib/note/session';
   import ThemeRoot from '../lib/ui/ThemeRoot.svelte';
   import Pill from './Pill.svelte';
   import Widget from './Widget.svelte';
@@ -26,6 +27,21 @@
 
   // Events, settings and today's date live as long as the page, also while the pill shows.
   $effect(() => untrack(startCalendar));
+
+  // The core asks for the note to be saved at shutdown, sign-out and Quit; answered here, not in the Tasks column,
+  // because the page must answer also while it shows the pill.
+  $effect(() => {
+    let stop: (() => void) | undefined;
+    let closed = false;
+    listenForNoteFlush().then((unlisten) => {
+      if (closed) unlisten();
+      else stop = unlisten;
+    });
+    return () => {
+      closed = true;
+      stop?.();
+    };
+  });
 
   // The Rust core owns the window state; the page only draws it.
   $effect(() => {
