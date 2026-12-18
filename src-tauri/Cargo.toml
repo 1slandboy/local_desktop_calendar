@@ -43,7 +43,7 @@ jiff = { version = "1", default-features = false, features = [
 # WebView2's memory usage target (shell/memory.rs). The same version wry uses, so no new crate is built; it has no
 # features of its own.
 webview2-com = "0.39"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
